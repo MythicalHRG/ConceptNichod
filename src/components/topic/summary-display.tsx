@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -8,10 +8,39 @@ import { Volume2, Square, BookOpen, Clock, Type, Sparkles, FastForward } from 'l
 import { useToast } from '@/hooks/use-toast';
 import { LatexRenderer } from '@/components/ui/latex-renderer';
 import { FollowUpChat } from './follow-up-chat';
+import { generateAudioAction } from '@/app/actions';
 
 interface SummaryDisplayProps {
   summary: string;
   topic?: any;
+}
+
+
+function splitSpeechText(text: string, maxLength = 2300): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    if (word.length > maxLength) {
+      if (current) chunks.push(current);
+      current = "";
+      for (let offset = 0; offset < word.length; offset += maxLength) {
+        chunks.push(word.slice(offset, offset + maxLength));
+      }
+      continue;
+    }
+    const next = current ? `${current} ${word}` : word;
+    if (next.length > maxLength) {
+      if (current) chunks.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+
+  if (current) chunks.push(current);
+  return chunks;
 }
 
 export function SummaryDisplay({ summary, topic }: SummaryDisplayProps) {
@@ -20,6 +49,8 @@ export function SummaryDisplay({ summary, topic }: SummaryDisplayProps) {
   const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg'>('base');
   const [readingProgress, setReadingProgress] = useState(0);
   const { toast } = useToast();
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackRunRef = useRef(0);
 
   // Calculate estimated reading time and word count
   const wordCount = useMemo(() => {
@@ -28,12 +59,12 @@ export function SummaryDisplay({ summary, topic }: SummaryDisplayProps) {
 
   const estimatedMinutes = Math.max(1, Math.round(wordCount / 160));
 
-  // Clean up speech synthesis on unmount
+  // Stop generated audio and invalidate any in-flight chunk request on unmount.
   useEffect(() => {
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      playbackRunRef.current += 1;
+      audioRef.current?.pause();
+      audioRef.current = null;
     };
   }, []);
 
@@ -52,62 +83,81 @@ export function SummaryDisplay({ summary, topic }: SummaryDisplayProps) {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const handleTextToSpeech = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      toast({
-        variant: "destructive",
-        title: "Not Supported",
-        description: "Your browser does not support text-to-speech audio.",
-      });
-      return;
-    }
+  const stopSpeech = () => {
+    playbackRunRef.current += 1;
+    audioRef.current?.pause();
+    audioRef.current = null;
+    setIsPlaying(false);
+  };
 
+  const handleTextToSpeech = async () => {
     if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
+      stopSpeech();
       return;
     }
 
-    // Clear any stale Android Chrome speech queue before speaking
-    window.speechSynthesis.cancel();
+    const textToRead = (summary || "")
+      .replace(/#{1,4}\s/g, "")
+      .replace(/\*\*/g, "")
+      .replace(/\*/g, "")
+      .replace(/\$\$[^$]+\$\$/g, " mathematical formula ")
+      .replace(/\$[^$]+\$/g, " formula ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const chunks = splitSpeechText(textToRead);
+    if (chunks.length === 0) return;
 
-    // Strip markdown formatting and formulas for natural vocal delivery
-    const textToRead = (summary || '')
-      .replace(/#{1,4}\s/g, '')
-      .replace(/\*\*/g, '')
-      .replace(/\*/g, '')
-      .replace(/\$\$[^$]+\$\$/g, ' as defined in the mathematical formula ')
-      .replace(/\$[^$]+\$/g, ' formula ');
+    const runId = ++playbackRunRef.current;
+    setIsPlaying(true);
 
-    const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.rate = speechRate;
-    utterance.lang = 'en-US';
+    try {
+      for (const chunk of chunks) {
+        const media = await generateAudioAction(chunk);
+        if (playbackRunRef.current !== runId) return;
 
-    utterance.onend = () => setIsPlaying(false);
-    utterance.onerror = (event) => {
-      setIsPlaying(false);
-      if (event.error !== 'interrupted' && event.error !== 'canceled') {
+        await new Promise<void>((resolve, reject) => {
+          const audio = new Audio(media);
+          audio.preload = "auto";
+          audio.playbackRate = speechRate;
+          audioRef.current = audio;
+          audio.onended = () => {
+            if (audioRef.current === audio) audioRef.current = null;
+            resolve();
+          };
+          audio.onerror = () => {
+            if (audioRef.current === audio) audioRef.current = null;
+            reject(new Error("Generated speech audio could not be played."));
+          };
+          audio.play().catch(reject);
+        });
+
+        if (playbackRunRef.current !== runId) return;
+      }
+    } catch (error) {
+      if (playbackRunRef.current === runId) {
+        console.error("Sarvam speech playback failed:", error);
         toast({
           variant: "destructive",
-          title: "Speech Notice",
-          description: "Could not play the audio summary.",
+          title: "Speech unavailable",
+          description: error instanceof Error ? error.message : "Could not play the audio summary.",
         });
       }
-    };
-
-    setIsPlaying(true);
-    window.speechSynthesis.speak(utterance);
+    } finally {
+      if (playbackRunRef.current === runId) {
+        audioRef.current = null;
+        setIsPlaying(false);
+      }
+    }
   };
 
   const cycleRate = () => {
     const nextRate = speechRate === 1 ? 1.25 : speechRate === 1.25 ? 1.5 : 1;
     setSpeechRate(nextRate);
     if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
+      stopSpeech();
       toast({
         title: `Speech Speed: ${nextRate}x`,
-        description: "Click Listen to resume at the new speed.",
+        description: "Click Listen to restart at the new speed.",
       });
     }
   };
