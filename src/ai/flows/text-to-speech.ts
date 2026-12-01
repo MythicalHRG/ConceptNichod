@@ -28,7 +28,7 @@ export async function textToSpeech(text: string): Promise<{ media: string }> {
     body: JSON.stringify({
       text: cleanText,
       model: "bulbul:v4-flash",
-      speaker: "shubh_enhi_ads",
+      speaker: languageCode === "hi-IN" ? "shruti_hi_edtech" : "aparna_en_edtech",
       language_code: languageCode,
       output_audio_codec: "mp3",
       pace: 1,
