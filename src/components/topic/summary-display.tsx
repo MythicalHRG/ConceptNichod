@@ -17,25 +17,40 @@ interface SummaryDisplayProps {
 
 
 function splitSpeechText(text: string, maxLength = 2300): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const sentences = text.match(/[^.!?।]+[.!?।]+["'”’)]*|[^.!?।]+$/g) ?? [text];
   const chunks: string[] = [];
   let current = "";
 
-  for (const word of words) {
-    if (word.length > maxLength) {
-      if (current) chunks.push(current);
-      current = "";
-      for (let offset = 0; offset < word.length; offset += maxLength) {
-        chunks.push(word.slice(offset, offset + maxLength));
+  const appendWords = (sentence: string) => {
+    for (const word of sentence.split(/\s+/).filter(Boolean)) {
+      if (word.length > maxLength) {
+        if (current) chunks.push(current);
+        current = "";
+        for (let offset = 0; offset < word.length; offset += maxLength) {
+          chunks.push(word.slice(offset, offset + maxLength));
+        }
+        continue;
       }
-      continue;
+      const next = current ? `${current} ${word}` : word;
+      if (next.length > maxLength) {
+        if (current) chunks.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
     }
-    const next = current ? `${current} ${word}` : word;
-    if (next.length > maxLength) {
-      if (current) chunks.push(current);
-      current = word;
+  };
+
+  for (const sentence of sentences) {
+    const cleanSentence = sentence.trim();
+    if (!cleanSentence) continue;
+    if (cleanSentence.length > maxLength) {
+      appendWords(cleanSentence);
+    } else if (current && current.length + cleanSentence.length + 1 > maxLength) {
+      chunks.push(current);
+      current = cleanSentence;
     } else {
-      current = next;
+      current = current ? `${current} ${cleanSentence}` : cleanSentence;
     }
   }
 
