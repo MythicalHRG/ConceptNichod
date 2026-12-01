@@ -1,11 +1,59 @@
-import 'server-only';
-// text-to-speech.ts — Uses browser's built-in TTS on client side.
-// Server-side TTS via Google was removed (required Genkit).
-// The actual speech is handled client-side via window.speechSynthesis.
-// This file is kept as a server-only stub so existing server action imports don't break.
+import "server-only";
 
-export async function textToSpeech(_text: string): Promise<{ media: string }> {
-  // This function should not be called server-side anymore.
-  // TTS is handled client-side in the SummaryDisplay component.
-  throw new Error("Server-side TTS is not available. Use browser Speech Synthesis API instead.");
+const SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech";
+const MAX_TTS_CHARS = 2500;
+
+type SarvamTtsResponse = {
+  audios?: unknown[];
+};
+
+export async function textToSpeech(text: string): Promise<{ media: string }> {
+  const cleanText = typeof text === "string" ? text.trim() : "";
+  if (!cleanText || cleanText.length > MAX_TTS_CHARS) {
+    throw new Error("Speech text must contain between 1 and 2,500 characters.");
+  }
+
+  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("Sarvam TTS is not configured. Add SARVAM_API_KEY to the server environment.");
+  }
+
+  const languageCode = /[\u0900-\u097f]/.test(cleanText) ? "hi-IN" : "en-IN";
+  const response = await fetch(SARVAM_TTS_URL, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      text: cleanText,
+      model: "bulbul:v4-flash",
+      speaker: "shubh_enhi_ads",
+      language_code: languageCode,
+      output_audio_codec: "mp3",
+      pace: 1,
+      temperature: 0.6,
+    }),
+    signal: AbortSignal.timeout(30_000),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    console.error("Sarvam TTS request failed:", response.status);
+    throw new Error(
+      response.status === 429
+        ? "Speech service is busy. Please wait and try again."
+        : response.status === 403
+          ? "Speech service credentials are invalid or unavailable."
+          : "Could not generate speech audio right now."
+    );
+  }
+
+  const payload = (await response.json()) as SarvamTtsResponse;
+  const audio = payload.audios?.[0];
+  if (typeof audio !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+    throw new Error("Speech service returned an invalid audio response.");
+  }
+
+  return { media: `data:audio/mpeg;base64,${audio}` };
 }
