@@ -48,6 +48,46 @@ function getOpenRouterKeys(): string[] {
   return Array.from(new Set(keys));
 }
 
+type OpenRouterErrorMetadata = { error_type?: unknown; limit_source?: unknown; provider_code?: unknown };
+
+function parseOpenRouterError(responseText: string): { message?: string; metadata?: OpenRouterErrorMetadata } {
+  try {
+    const parsed = JSON.parse(responseText);
+    const error = parsed?.error;
+    return {
+      message: typeof error?.message === "string" ? error.message.slice(0, 300) : undefined,
+      metadata: error?.metadata && typeof error.metadata === "object" ? error.metadata : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function isFreeModel(model: string): boolean {
+  return model === "openrouter/free" || model.endsWith(":free");
+}
+
+async function readFreeQuotaSnapshot(apiKey: string): Promise<{ used?: number; limit?: number; remaining?: number } | null> {
+  try {
+    const response = await fetch(`${OPENROUTER_BASE_URL}/key`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(3000),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    const quota = payload?.data?.free_model_daily_requests;
+    if (!quota || typeof quota !== "object") return null;
+    return {
+      used: Number.isFinite(quota.used) ? quota.used : undefined,
+      limit: Number.isFinite(quota.limit) ? quota.limit : undefined,
+      remaining: Number.isFinite(quota.remaining) ? quota.remaining : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function extractMessageContent(rawContent: unknown): string {
   if (typeof rawContent === "string") {
     return rawContent.trim();
@@ -94,11 +134,17 @@ export async function callOpenRouter(
   }
 
   const preferredModel = typeof model === "string" ? model.trim() : "";
-  const candidateModels = [preferredModel, "openrouter/free", "google/gemma-4-26b-a4b-it:free"]
-    .filter((v): v is string => Boolean(v))
-    .filter((v, i, a) => a.indexOf(v) === i);
+  // Paid fallbacks are opt-in only. This prevents a free-tier outage from silently
+  // creating billable requests without an explicit server-side configuration.
+  const configuredFallbacks = (process.env.OPENROUTER_FALLBACK_MODELS || "")
+    .split(",").map((value) => value.trim()).filter(Boolean).slice(0, 3);
+  const candidateModels = [preferredModel, ...configuredFallbacks, "openrouter/free", "google/gemma-4-26b-a4b-it:free"]
+    .filter((value): value is string => Boolean(value))
+    .filter((value, index, values) => values.indexOf(value) === index);
 
   let lastError: Error | null = null;
+  let platformFreeLimitReached = false;
+  let quotaSnapshotChecked = false;
   const startIndex = currentKeyIndex % keys.length;
   const deadline = Date.now() + 60_000;
   let requestAttempts = 0;
@@ -109,6 +155,7 @@ export async function callOpenRouter(
     const apiKey = keys[keyIdx];
 
     for (const currentModel of candidateModels) {
+      if (platformFreeLimitReached && isFreeModel(currentModel)) continue;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0 || requestAttempts >= MAX_OPENROUTER_REQUEST_ATTEMPTS) break;
       try {
@@ -136,19 +183,56 @@ export async function callOpenRouter(
         });
 
         if (!res.ok) {
-          console.warn(`OpenRouter request failed: status=${res.status}, model=${currentModel}, keyIndex=${keyIdx + 1}`);
-          lastError = new Error(`OpenRouter request failed with status ${res.status}.`);
+          const responseText = await res.text().catch(() => "");
+          const upstream = parseOpenRouterError(responseText);
+          const metadata = upstream.metadata || {};
+          const errorType = typeof metadata.error_type === "string" ? metadata.error_type : "unknown";
+          const limitSource = typeof metadata.limit_source === "string" ? metadata.limit_source : "unknown";
+          const providerCode = typeof metadata.provider_code === "string" || typeof metadata.provider_code === "number"
+            ? String(metadata.provider_code).slice(0, 40) : undefined;
+          const remainingHeader = res.headers.get("X-RateLimit-Remaining");
+          const retryAfter = res.headers.get("Retry-After");
+          const platformFreeLimit = res.status === 429 && isFreeModel(currentModel) &&
+            (/free/i.test(limitSource) || (remainingHeader !== null && Number(remainingHeader) <= 0) || !providerCode);
+
+          console.warn("OpenRouter upstream request rejected", {
+            status: res.status, model: currentModel, keyIndex: keyIdx + 1,
+            errorType, limitSource, providerCode,
+            rateLimitRemaining: remainingHeader ?? undefined,
+            retryAfter: retryAfter ?? undefined,
+          });
+
+          if (platformFreeLimit) {
+            platformFreeLimitReached = true;
+            lastError = new Error(
+              `OpenRouter free-model quota/rate limit reached (${limitSource}). Failed free requests may count toward the daily quota. Configure an explicitly approved paid fallback or wait for the quota reset.`
+            );
+            if (!quotaSnapshotChecked) {
+              quotaSnapshotChecked = true;
+              const quota = await readFreeQuotaSnapshot(apiKey);
+              if (quota) console.warn("OpenRouter free-model quota snapshot", quota);
+            }
+            continue; // Skip remaining free models; only an explicitly configured paid fallback may proceed.
+          }
+
+          if (res.status === 429) {
+            lastError = new Error(
+              providerCode
+                ? `OpenRouter provider rate-limited model ${currentModel} (provider code ${providerCode}).`
+                : "OpenRouter rate-limited this request (HTTP 429); upstream limit details were unavailable."
+            );
+            continue; // Try the next configured model, not another key for the same model.
+          }
           if (res.status === 401 || res.status === 402 || res.status === 403) {
-            break; // Key-level failure: move directly to the next API key
+            lastError = new Error(`OpenRouter authentication or credit check failed (HTTP ${res.status}).`);
+            break; // Key-level failure: move directly to the next API key.
           }
           if (res.status === 413 || res.status === 422) {
             throw new Error("OpenRouter rejected the request payload or output budget.");
           }
-          // Retry only bounded transient failures and model-specific 400/404 responses.
-          if (res.status === 408 || res.status === 409 || res.status === 425 || res.status === 429 || res.status >= 500 || res.status === 400 || res.status === 404) {
-            continue;
-          }
-          throw new Error(`OpenRouter request was rejected with status ${res.status}.`);
+          lastError = new Error(`OpenRouter request failed with status ${res.status}.`);
+          if (res.status === 408 || res.status === 409 || res.status === 425 || res.status >= 500 || res.status === 400 || res.status === 404) continue;
+          throw lastError;
         }
 
         const contentLength = Number(res.headers.get("content-length") || 0);
@@ -202,6 +286,7 @@ export async function callOpenRouter(
         console.warn(`OpenRouter attempt failed: keyIndex=${keyIdx + 1}, model=${currentModel}, errorType=${lastError.name}`);
       }
     }
+    if (platformFreeLimitReached) break; // Additional keys do not increase OpenRouter's account-level free-model quota.
   }
 
   throw lastError || new Error("All configured OpenRouter API keys and models failed.");
