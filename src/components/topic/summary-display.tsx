@@ -124,6 +124,10 @@ export function SummaryDisplay({ summary, topic }: SummaryDisplayProps) {
             if (audioRef.current === audio) audioRef.current = null;
             resolve();
           };
+          audio.onpause = () => {
+            if (playbackRunRef.current !== runId) resolve();
+            else reject(new Error("Speech playback was interrupted."));
+          };
           audio.onerror = () => {
             if (audioRef.current === audio) audioRef.current = null;
             reject(new Error("Generated speech audio could not be played."));
