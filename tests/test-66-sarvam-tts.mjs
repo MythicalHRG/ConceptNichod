@@ -32,6 +32,7 @@ test("summary reader uses generated Sarvam audio instead of browser-native robot
   assert.match(reader, /generateAudioAction\(chunk\)/);
   assert.match(reader, /new Audio\(media\)/);
   assert.match(reader, /splitSpeechText\(textToRead\)/);
+  assert.match(reader, /const sentences = text\.match/);
   assert.match(reader, /playbackRunRef/);
   assert.match(reader, /audio\.onpause/);
   assert.doesNotMatch(reader, /speechSynthesis|SpeechSynthesisUtterance/);
