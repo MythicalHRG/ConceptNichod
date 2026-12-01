@@ -475,8 +475,18 @@ Respond with ONLY a valid JSON object (no markdown fences, no surrounding prose)
     }
 
     return { analysis };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('analyzeAnswersFlow error:', error);
+    const message = error instanceof Error ? error.message : "";
+    if (/free-model quota|free-tier/i.test(message)) {
+      throw new Error("The AI provider's free-model quota is currently exhausted. Please wait for its reset or contact the administrator to enable an approved paid fallback.");
+    }
+    if (/rate-limit|rate limited|status 429/i.test(message)) {
+      throw new Error("The AI provider is temporarily rate-limiting requests. Please wait briefly and retry.");
+    }
+    if (/timeout|timed out|abort/i.test(message)) {
+      throw new Error("The AI provider timed out while generating your report. Please retry.");
+    }
     throw new Error('Failed to analyze answers. Please try again.');
   }
 }
