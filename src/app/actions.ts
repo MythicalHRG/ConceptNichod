@@ -215,8 +215,8 @@ export async function generateAudioAction(text: string): Promise<string> {
     if (!sessionUuid) throw new Error("Not authenticated");
 
     const cleanText = typeof text === "string" ? text.trim() : "";
-    if (!cleanText || cleanText.length > 5000) {
-      throw new Error("Audio text must contain between 1 and 5,000 characters.");
+    if (!cleanText || cleanText.length > 2500) {
+      throw new Error("Audio text must contain between 1 and 2,500 characters.");
     }
 
     const rateLimit = await checkDistributedRateLimit(`text-to-speech:${sessionUuid}`, 10, 60 * 1000);
