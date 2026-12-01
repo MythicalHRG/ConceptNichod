@@ -144,6 +144,7 @@ export async function callOpenRouter(
 
   let lastError: Error | null = null;
   let platformFreeLimitReached = false;
+  let rateLimitEncountered = false;
   let quotaSnapshotChecked = false;
   const startIndex = currentKeyIndex % keys.length;
   const deadline = Date.now() + 60_000;
@@ -216,6 +217,7 @@ export async function callOpenRouter(
           }
 
           if (res.status === 429) {
+            rateLimitEncountered = true;
             lastError = new Error(
               providerCode
                 ? `OpenRouter provider rate-limited model ${currentModel} (provider code ${providerCode}).`
@@ -286,7 +288,7 @@ export async function callOpenRouter(
         console.warn(`OpenRouter attempt failed: keyIndex=${keyIdx + 1}, model=${currentModel}, errorType=${lastError.name}`);
       }
     }
-    if (platformFreeLimitReached) break; // Additional keys do not increase OpenRouter's account-level free-model quota.
+    if (platformFreeLimitReached || rateLimitEncountered) break; // Extra keys do not bypass account/provider rate limits.
   }
 
   throw lastError || new Error("All configured OpenRouter API keys and models failed.");
