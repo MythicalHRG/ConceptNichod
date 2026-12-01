@@ -9,6 +9,8 @@ test("Sarvam TTS is called only from the server with a secret environment key", 
   assert.match(flow, /api-subscription-key/);
   assert.match(flow, /https:\/\/api\.sarvam\.ai\/text-to-speech/);
   assert.match(flow, /model: "bulbul:v4-flash"/);
+  assert.match(flow, /shruti_hi_edtech/);
+  assert.match(flow, /aparna_en_edtech/);
   assert.match(flow, /output_audio_codec: "mp3"/);
   assert.doesNotMatch(flow, /NEXT_PUBLIC_SARVAM|console\.(?:log|info)\([^\n]*apiKey/);
 });
