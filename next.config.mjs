@@ -1,10 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  serverExternalPackages: [
-      'pino-pretty',
-      'lokijs',
-      'encoding'
-  ],
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
   compiler: {
