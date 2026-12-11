@@ -38,6 +38,7 @@ export type FinalAnalysisOutput = {
 
 export type AnalyzeAnswersInput = {
   topicId: string;
+  sessionUuid: string;
   topic: string;
   summary: string;
   classLevel: string;
@@ -71,8 +72,10 @@ export async function analyzeAnswersFlow(input: AnalyzeAnswersInput): Promise<{ 
   // This internal server-only flow is invoked exclusively through the authenticated
   // runFinalAnalysisAction boundary in src/app/actions.ts.
   if (!input || typeof input !== 'object') throw new Error('Invalid analysis request.');
-  const { topic, summary, classLevel, writtenAnswers, spokenAnswers } = input;
-  if (typeof topic !== 'string' || !topic.trim() || topic.length > 200 ||
+  const { topicId, sessionUuid, topic, summary, classLevel, writtenAnswers, spokenAnswers } = input;
+  if (typeof topicId !== "string" || !topicId || topicId.length > 100 ||
+      typeof sessionUuid !== "string" || !sessionUuid || sessionUuid.length > 128 ||
+      typeof topic !== 'string' || !topic.trim() || topic.length > 200 ||
       typeof summary !== 'string' || !summary.trim() || summary.length > 8000 ||
       typeof classLevel !== 'string' || !classLevel.trim() || classLevel.length > 50 ||
       !Array.isArray(writtenAnswers) || writtenAnswers.length > 10 ||

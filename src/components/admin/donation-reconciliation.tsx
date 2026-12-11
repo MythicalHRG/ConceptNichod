@@ -34,6 +34,8 @@ interface AdminTxItem {
   isAnonymous: boolean;
   utr: string;
   transactionId: string;
+  bankReference?: string | null;
+  recipientVpa?: string | null;
   claimedAmount?: number | null;
   message?: string;
   status: "pending" | "verified" | "rejected";

@@ -172,6 +172,7 @@ export async function runFinalAnalysisAction(
   try {
     const result = await analyzeAnswersFlow({
       topicId,
+      sessionUuid,
       topic: authoritativeTopicName,
       summary: authoritativeSummary.slice(0, 8000),
       classLevel: authoritativeClassLevel,
