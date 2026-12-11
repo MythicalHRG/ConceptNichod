@@ -1,5 +1,7 @@
 'use client';
 
+import 'katex/dist/katex.min.css';
+
 import React from 'react';
 import katex from 'katex';
 

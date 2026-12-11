@@ -7,7 +7,7 @@ import {
   peekRateLimit,
   resetRateLimit,
   recordFailedAttempt
-} from "../src/lib/rate-limiter.ts";
+} from "./helpers/rate-limiter.ts";
 
 test("Tareeka 15: Sliding-window rate limiter permits requests within configured threshold and decrements remaining quota", () => {
   const testKey = "test-limit-basic-" + Date.now();

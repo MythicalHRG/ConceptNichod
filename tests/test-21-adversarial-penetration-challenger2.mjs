@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { verifySessionCookie, createSignedSessionCookie } from "../src/lib/session.ts";
-import { checkRateLimit } from "../src/lib/rate-limiter.ts";
+import { checkRateLimit } from "./helpers/rate-limiter.ts";
 
 // ============================================================================
 // PART 1: Endpoint Bypass Tests — /api/auth/otp

@@ -30,7 +30,13 @@ export function AnimatedBackground() {
           `
         }} 
       />
-      <div className="absolute inset-0 bg-[url('/grid.svg')] bg-center [mask-image:linear-gradient(180deg,white,rgba(255,255,255,0))] opacity-15" />
+      <div
+        className="absolute inset-0 opacity-15 [mask-image:linear-gradient(180deg,white,rgba(255,255,255,0))]"
+        style={{
+          backgroundImage: "linear-gradient(to right, hsl(var(--foreground) / 0.14) 1px, transparent 1px), linear-gradient(to bottom, hsl(var(--foreground) / 0.14) 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
+        }}
+      />
     </div>
   );
 }

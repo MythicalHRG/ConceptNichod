@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import katex from "katex";
-import { checkRateLimit } from "../src/lib/rate-limiter.ts";
+import { checkRateLimit } from "./helpers/rate-limiter.ts";
 
 // ============================================================================
 // 1. LATEX RENDERER TOKENIZATION & KATEX EVALUATION TESTS

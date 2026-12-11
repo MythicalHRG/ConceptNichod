@@ -19,19 +19,14 @@ export async function getPublicProfileData(username: string) {
   const usernamePattern = new RegExp("^" + safeUsername + "$", "i");
 
   const user = await User.findOne({ username: usernamePattern })
-    .select("username fullName classLevel examFocus city instagram snapchat bio publicProfileEnabled")
+    .select("uuid username fullName classLevel examFocus city instagram snapchat bio publicProfileEnabled")
     .lean();
   if (!user || user.publicProfileEnabled !== true) return null;
-
-  const userWithId = await User.findOne({ username: usernamePattern })
-    .select("uuid username")
-    .lean();
-  if (!userWithId) return null;
 
   // Streamed replacement for validMirrorDocs = mirrorDocs.filter(...); only a seven-item recent window is retained.
   // Stream projected topic records in bounded batches. All-time summary math is
   // retained, but historical documents are never materialized as one JS array.
-  const topicCursor = Topic.find({ userId: userWithId.uuid })
+  const topicCursor = Topic.find({ userId: user.uuid })
     .select("subject analysis.overallScore analysis.chartsData name createdAt")
     .sort({ createdAt: -1, _id: -1 })
     .lean()
@@ -161,7 +156,7 @@ export async function getPublicProfileData(username: string) {
   try {
     // Mirror history is streamed as well. Only the six recent sessions and seven
     // progression candidates are retained; all-time totals and skill means remain exact.
-    const mirrorCursor = ConceptMirror.find({ userId: userWithId.uuid })
+    const mirrorCursor = ConceptMirror.find({ userId: user.uuid })
       .select("overallScore durationSeconds radarData conceptName createdAt")
       .sort({ createdAt: -1, _id: -1 })
       .lean()
@@ -283,7 +278,7 @@ export async function getPublicProfileData(username: string) {
   let badges: any[] = [];
   let topBadge: any = null;
   try {
-    const badgeRes = await computeUserBadges(userWithId.uuid, userWithId.username);
+    const badgeRes = await computeUserBadges(user.uuid, user.username);
     badges = badgeRes.badges;
     topBadge = badgeRes.topBadge;
   } catch (err) {

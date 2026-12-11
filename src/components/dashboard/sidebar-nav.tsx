@@ -35,7 +35,7 @@ export function SidebarNav({ topics, isAdmin }: { topics: any[], isAdmin?: boole
   ];
 
   if (isAdmin) {
-    mainNav.push({ name: "Admin Panel", href: "/dashboard/admin", icon: ShieldAlert, isActive: pathname === "/dashboard/admin" });
+    mainNav.push({ name: "Admin Panel", href: "/dashboard/admin", icon: ShieldAlert, isActive: pathname.startsWith("/dashboard/admin") });
   }
 
   return (

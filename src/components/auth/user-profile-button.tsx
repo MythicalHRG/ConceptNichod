@@ -361,6 +361,8 @@ export function UserProfileButton() {
                 variant="outline"
                 size="sm"
                 onClick={() => window.open(`/profile/${encodeURIComponent(user.username)}`, "_blank", "noopener,noreferrer")}
+                disabled={!publicProfileEnabled}
+                title={publicProfileEnabled ? "Open public profile" : "Enable Public Profile in Settings to share your profile"}
                 className="w-full h-8 text-xs justify-center flex-1"
               >
                 <User className="size-3 mr-2" />

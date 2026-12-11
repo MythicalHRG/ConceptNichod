@@ -11,7 +11,7 @@ import {
   peekRateLimit,
   recordFailedAttempt,
   resetRateLimit
-} from "../src/lib/rate-limiter.ts";
+} from "./helpers/rate-limiter.ts";
 
 // Transpile src/lib/ip.ts for direct Node ESM execution with mock headers
 const ipTsSource = fs.readFileSync(path.resolve("src/lib/ip.ts"), "utf-8")
