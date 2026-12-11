@@ -1,0 +1,35 @@
+name: Temporary dependency refresh
+on:
+  push:
+    branches:
+      - release/audit-hardening-and-liquid-glass
+permissions:
+  contents: write
+jobs:
+  dependency-refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout working branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/audit-hardening-and-liquid-glass
+          persist-credentials: true
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install latest Mongoose and QR code dependencies, then audit
+        run: |
+          npm install mongoose@latest qrcode && npm install -D @types/qrcode && npm audit --omit=dev
+      - name: Commit synchronized package manifests
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No package manifest changes to commit."
+            exit 0
+          fi
+          git add package.json package-lock.json
+          git commit -m "fix(deps): update mongoose and add local QR code"
+          git push origin release/audit-hardening-and-liquid-glass
