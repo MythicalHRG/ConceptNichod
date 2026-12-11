@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
-import { analyzeConceptExplanation, MasteryReportOutput } from '@/ai/flows/analyze-concept-explanation';
+import { analyzeConceptExplanationAction } from '@/app/actions';
+import type { MasteryReportOutput } from '@/ai/flows/analyze-concept-explanation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -423,7 +424,7 @@ export function MasteryDashboard() {
     setAnalysisReport(null);
 
     try {
-      const report = await analyzeConceptExplanation({
+      const report = await analyzeConceptExplanationAction({
         conceptName: conceptName.trim(),
         userTranscript: finalExplanation,
         durationSeconds: elapsedSeconds

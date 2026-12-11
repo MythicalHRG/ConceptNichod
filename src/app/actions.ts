@@ -9,9 +9,26 @@ import { generateTopicSummary } from "@/ai/flows/generate-topic-summary";
 import { generateQuestionsFlow } from "@/ai/flows/generate-questions";
 import { analyzeAnswersFlow, FinalAnalysisOutput } from "@/ai/flows/analyze-answers";
 import { textToSpeech } from "@/ai/flows/text-to-speech";
+import { analyzeConceptExplanation, type AnalyzeConceptExplanationInput, type MasteryReportOutput } from "@/ai/flows/analyze-concept-explanation";
 import { getVerifiedSessionUuid } from "@/lib/session-auth";
 import { checkDistributedRateLimit } from "@/lib/distributed-rate-limiter";
 import { assertActiveNonBlacklistedUser } from "@/lib/ai-flow-auth";
+
+export async function analyzeConceptExplanationAction(
+  input: Omit<AnalyzeConceptExplanationInput, "sessionUuid">
+): Promise<MasteryReportOutput> {
+  const rawSession = (await cookies()).get("user_session")?.value;
+  const sessionUuid = await getVerifiedSessionUuid(rawSession);
+  if (!sessionUuid) throw new Error("Please log in to analyze your concept explanation.");
+
+  const rateLimit = await checkDistributedRateLimit(`concept-mirror:${sessionUuid}`, 6, 60 * 1000);
+  if (!rateLimit.success) {
+    throw new Error("Rate limit reached: Maximum 6 oral defenses per minute. Please try again later.");
+  }
+  await assertActiveNonBlacklistedUser(sessionUuid);
+  return analyzeConceptExplanation({ ...input, sessionUuid });
+}
+
 
 export async function generateContentAction(topicId: string, topicName: string, classLevel: string) {
   await dbConnect();
