@@ -19,7 +19,10 @@ test("OpenRouter free quota checks are metadata-only and never expose API keys",
   assert.match(source, /\/key/);
   assert.match(source, /free_model_daily_requests/);
   assert.match(source, /used: Number\.isFinite\(quota\.used\)/);
-  assert.match(source, /if \(platformFreeLimitReached \|\| rateLimitEncountered\) break/);
+  assert.match(source, /let keyFreeLimitReached = false/);
+  assert.match(source, /if \(keyFreeLimitReached && isFreeModel\(currentModel\)\) continue/);
+  assert.match(source, /getStartKeyIndex\(keys.length\)/);
+  assert.doesNotMatch(source, /platformFreeLimitReached|rateLimitEncountered/);
   assert.match(source, /OPENROUTER_FALLBACK_MODELS/);
   assert.match(source, /Paid fallbacks are opt-in only/);
 });

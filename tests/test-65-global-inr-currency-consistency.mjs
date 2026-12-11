@@ -12,7 +12,7 @@ test("shared Rupee component renders the real INR glyph and consistently formats
 });
 
 test("donation UI routes every displayed amount through the shared INR component", () => {
-  const page = fs.readFileSync("src/app/donate/page.tsx", "utf8");
+  const page = fs.readFileSync("src/app/donate/donate-client.tsx", "utf8");
   const admin = fs.readFileSync("src/components/admin/donation-reconciliation.tsx", "utf8");
   assert.match(page, /import \{ Rupee, formatINR \}/);
   assert.match(page, /<Rupee amount=\{parsedDonationAmount\}/);

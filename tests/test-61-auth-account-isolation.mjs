@@ -20,9 +20,8 @@ test("unauthenticated protected-route requests return to landing page with sign-
   assert.match(middleware, /if \(!verifiedSessionUuid && isProtected\)/);
   assert.match(middleware, /url\.pathname = '\/'/);
   assert.match(middleware, /url\.search = '\?login=true'/);
-  for (const route of ["/dashboard", "/aspirants-connect", "/study-groups", "/leaderboard"]) {
-    assert.ok(middleware.includes(route), `Missing protected route: ${route}`);
-  }
+  assert.ok(middleware.includes('matcher: ["/dashboard", "/dashboard/:path*"]'));
+  assert.doesNotMatch(middleware, /aspirants-connect|study-groups|leaderboard/);
 });
 test("dashboard and topic detail queries are scoped to the authenticated UUID", () => {
   const dashboard = read("src/app/dashboard/page.tsx");
@@ -40,8 +39,8 @@ test("private server entry points validate session version against the database"
   const helper = read("src/lib/session-auth.ts");
   const signer = read("src/lib/session.ts");
   assert.match(helper, /getSessionVersionFromCookie/);
-  assert.match(helper, /User\.findOne\(\{ uuid \}\)\.select\("sessionVersion"\)/);
-  assert.match(helper, /effectiveTokenVersion === currentVersion/);
+  assert.ok(helper.includes("User.findOne({ uuid })") && helper.includes('.select("uuid username email role sessionVersion")'));
+  assert.match(helper, /tokenVersion === currentVersion/);
   assert.match(signer, /SESSION_TTL_SECONDS/);
   assert.match(signer, /expiresAt <= Math\.floor\(Date\.now\(\) \/ 1000\)/);
   for (const path of [
@@ -53,7 +52,7 @@ test("private server entry points validate session version against the database"
     "src/app/dashboard/layout.tsx",
     "src/app/dashboard/topic/[topicId]/page.tsx",
   ]) {
-    assert.match(read(path), /getVerifiedSessionUuid/ , `Missing DB-backed session validation in ${path}`);
+    assert.ok(read(path).includes("getVerifiedSessionUuid") || read(path).includes("getVerifiedSessionUser"), `Missing DB-backed session validation in ${path}`);
     assert.doesNotMatch(read(path), /verifySessionCookie\(/, `Legacy verification bypass remains in ${path}`);
   }
 });

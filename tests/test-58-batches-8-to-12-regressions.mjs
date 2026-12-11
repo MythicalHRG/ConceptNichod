@@ -49,9 +49,12 @@ test("practice proctoring registers every required lifecycle and focus listener"
   }
 });
 
-test("AES-GCM decryption explicitly fixes the authentication tag length", () => {
+test("legacy encryption helpers are removed and password hashing uses versioned scrypt", () => {
   const source = read("src/lib/encryption.ts");
-  assert.match(source, /createDecipheriv\('aes-256-gcm', key, iv, \{ authTagLength: 16 \}\)/);
+  assert.ok(source.includes("N: 32768, r: 8, p: 1"));
+  assert.ok(source.includes("scrypt$"));
+  assert.ok(source.includes('storedHash.split(":")'));
+  assert.doesNotMatch(source, /encryptData|decryptData|createDecipheriv/);
 });
 
 test("no SimpleX-named files exist in the repository or src tree", () => {

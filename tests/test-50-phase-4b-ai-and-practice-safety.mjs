@@ -16,7 +16,11 @@ test("AI generation Server Actions authenticate users, enforce topic ownership, 
 
 test("direct AI analysis flows validate bounded payloads and finite model metrics", () => {
   const analysis = fs.readFileSync("src/ai/flows/analyze-answers.ts", "utf8");
-  assert.match(analysis, /checkDistributedRateLimit\(`analyze-answers:\$\{sessionUuid\}`/);
+  assert.ok(analysis.startsWith('import "server-only";'));
+  assert.ok(analysis.includes("sessionUuid: string"));
+  const action = fs.readFileSync("src/app/actions.ts", "utf8");
+  assert.ok(action.includes("final-analysis:${sessionUuid}"));
+  assert.ok(action.includes("getVerifiedSessionUuid"));
   assert.match(analysis, /writtenAnswers\.length > 10/);
   assert.match(analysis, /spokenAnswers\.length > 11/);
   const mirror = fs.readFileSync("src/ai/flows/analyze-concept-explanation.ts", "utf8");
