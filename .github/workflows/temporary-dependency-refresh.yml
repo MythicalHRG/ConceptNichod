@@ -1,5 +1,8 @@
 name: Temporary dependency refresh
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - release/audit-hardening-and-liquid-glass
