@@ -82,6 +82,7 @@ export function DonationReconciliation() {
   const [showSettings, setShowSettings] = useState(false);
   const [upiId, setUpiId] = useState("");
   const [payeeName, setPayeeName] = useState("");
+  const [savedQrCodeUrl, setSavedQrCodeUrl] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
 
   const latestLoadIdRef = useRef(0);
@@ -141,6 +142,7 @@ export function DonationReconciliation() {
       if (res.settings) {
         setUpiId(res.settings.upiId || "");
         setPayeeName(res.settings.payeeName || "ConceptNichod");
+        setSavedQrCodeUrl(res.settings.qrCodeUrl || "");
       }
 
       const nextAmounts: Record<string, string> = {};
@@ -161,9 +163,17 @@ export function DonationReconciliation() {
       }
 
       setAmountMap(nextAmounts);
-      // Require fresh confirmation for each verification attempt; do not silently reuse evidence.
-      setBankReferenceMap(Object.fromEntries(txRows.map((tx) => [tx.id, ""])));
-      setRecipientVpaMap(Object.fromEntries(txRows.map((tx) => [tx.id, ""])));
+      // Preserve typed bank evidence across reloads, refreshes, and filter changes.
+      setBankReferenceMap((prev) => {
+        const next = { ...prev };
+        for (const tx of txRows) next[tx.id] ??= tx.bankReference || "";
+        return next;
+      });
+      setRecipientVpaMap((prev) => {
+        const next = { ...prev };
+        for (const tx of txRows) next[tx.id] ??= tx.recipientVpa || "";
+        return next;
+      });
       setTierMap(nextTiers);
       setPublishMap(nextPublish);
       setNoteMap(nextNotes);
@@ -332,7 +342,7 @@ export function DonationReconciliation() {
       const res = await adminUpdateDonationSettings({
         upiId,
         payeeName,
-        qrCodeUrl: "",
+        qrCodeUrl: savedQrCodeUrl,
       });
       if (!res.success) {
         toast({

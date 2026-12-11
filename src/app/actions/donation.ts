@@ -3,7 +3,7 @@
 
 import mongoose from "mongoose";
 import { ensurePlatformOwnerRole, isPlatformOwner } from "@/lib/owner-access";
-import { revalidatePath, unstable_noStore as noStore } from "next/cache";
+import { revalidatePath } from "next/cache";
 import connectToDatabase from "@/lib/mongoose";
 import DonationTransaction from "@/models/DonationTransaction";
 import Donor from "@/models/Donor";
@@ -29,7 +29,7 @@ import {
 const VALID_TIERS: PatronTier[] = ["LEGEND", "DIAMOND", "GOLD", "SILVER", "SUPPORTER"];
 
 // Owner-confirmed official recipient VPA used when no valid Admin setting exists.
-const DEFAULT_DONATION_UPI_ID = "harsh.2525@ptaxis";
+const DEFAULT_DONATION_UPI_ID = process.env.DEFAULT_DONATION_UPI_ID?.trim() || "harsh.2525@ptaxis";
 
 /**
  * Read the canonical settings without mutating persisted admin configuration.
@@ -120,7 +120,6 @@ async function requireOwnerSession() {
  * 1. Public Data Loader for /donate (UPI Config + Verified Hall of Patrons)
  */
 export async function getPublicDonationPageData() {
-  noStore();
   try {
     await connectToDatabase();
     const settings = await getCanonicalDonationSettings();
@@ -437,7 +436,7 @@ export async function getAdminDonationDashboard(filterStatus?: string, search?: 
       settings: {
         upiId: (settingsRaw as any)?.upiId || "",
         payeeName: (settingsRaw as any)?.payeeName || "ConceptNichod",
-        qrCodeUrl: "",
+        qrCodeUrl: (settingsRaw as any)?.qrCodeUrl || "",
         isEnabled: true,
       },
     };
@@ -809,7 +808,7 @@ export async function adminUpdateDonationSettings(input: {
     const update: Record<string, unknown> = {
       upiId,
       payeeName: payeeName || "ConceptNichod",
-      qrCodeUrl: "",
+      qrCodeUrl: qrCodeUrl || existingSettings?.qrCodeUrl || "",
       isEnabled: true,
       updatedBy: (adminUser as any).username || "Admin",
     };

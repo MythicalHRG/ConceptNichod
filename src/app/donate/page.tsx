@@ -1,11 +1,11 @@
-// src/app/donate/page.tsx
+// src/app/donate/donate-client.tsx
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
 import Link from "next/link";
 import { Rupee, formatINR } from "@/components/ui/rupee-symbol";
 import {
-  getPublicDonationPageData,
   submitDonationTransaction,
 } from "@/app/actions/donation";
 import {
@@ -61,22 +61,13 @@ const TIER_CONFIG: Record<
   },
 };
 
-export default function DonatePage() {
-  // Legacy /qr.png fallback is intentionally retired; never display an unverified recipient QR.
-  const [settings, setSettings] = useState({
-    upiId: "",
-    payeeName: "ConceptNichod",
-    qrCodeUrl: "",
-    isEnabled: true,
-    headline: "Support ConceptNichod & Join the Hall of Patrons",
-    subtext:
-      "Pay via the official UPI ID below, then submit your 12-digit UTR & Transaction ID. Our Admin will verify it manually, enter the confirmed amount, and feature you in the Hall of Patrons!",
-  });
-
-  const [patrons, setPatrons] = useState<PatronItem[]>([]);
-  const [totalRaised, setTotalRaised] = useState(0);
-  const [totalPatrons, setTotalPatrons] = useState(0);
-  const [loadingData, setLoadingData] = useState(true);
+export default function DonateClient({ initialData }: { initialData: Awaited<ReturnType<typeof import("@/app/actions/donation").getPublicDonationPageData>> }) {
+  const [settings] = useState(initialData.settings);
+  const [patrons] = useState<PatronItem[]>(initialData.patrons as PatronItem[]);
+  const [totalRaised] = useState(initialData.totalRaised);
+  const [totalPatrons] = useState(initialData.totalPatrons);
+  const [loadingData] = useState(false);
+  const [localQrDataUrl, setLocalQrDataUrl] = useState("");
 
   // Form Inputs
   const [donorName, setDonorName] = useState("");
@@ -97,45 +88,8 @@ export default function DonatePage() {
   } | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoadingData(true);
-      try {
-        const res = await getPublicDonationPageData();
-        if (cancelled) return;
-        if (res.settings) {
-          setSettings((prev) => ({
-            ...prev,
-            ...res.settings,
-            upiId: res.settings.upiId || "",
-            isEnabled: res.settings.isEnabled !== false,
-          }));
-        }
-        if (Array.isArray(res.patrons)) setPatrons(res.patrons as PatronItem[]);
-        if (typeof res.totalRaised === "number") setTotalRaised(res.totalRaised);
-        if (typeof res.totalPatrons === "number") {
-          setTotalPatrons(res.totalPatrons);
-        } else if (Array.isArray(res.patrons)) {
-          setTotalPatrons(res.patrons.length);
-        }
-      } catch (err) {
-        console.error("Failed to load donation data:", err);
-        if (!cancelled) {
-          setStatusBanner({
-            type: "error",
-            text: "Unable to load donation details right now. Please refresh and try again.",
-          });
-        }
-      } finally {
-        if (!cancelled) setLoadingData(false);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    };
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
   }, []);
 
   const receiverUpiId = settings.upiId;
@@ -148,9 +102,26 @@ export default function DonatePage() {
   const upiPaymentUri = hasValidDonationAmount && receiverUpiId
     ? `upi://pay?pa=${encodeURIComponent(receiverUpiId)}&pn=${encodeURIComponent(settings.payeeName || "ConceptNichod")}&am=${parsedDonationAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Donation to ConceptNichod")}`
     : "";
-  const donationQrUrl = upiPaymentUri
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&format=png&data=${encodeURIComponent(upiPaymentUri)}`
-    : "";
+  useEffect(() => {
+    let active = true;
+    if (!upiPaymentUri) {
+      setLocalQrDataUrl("");
+      return () => { active = false; };
+    }
+    QRCode.toDataURL(upiPaymentUri, {
+      width: 260,
+      margin: 2,
+      errorCorrectionLevel: "M",
+      color: { dark: "#111111", light: "#ffffff" },
+    }).then((dataUrl) => {
+      if (active) setLocalQrDataUrl(dataUrl);
+    }).catch(() => {
+      if (active) setLocalQrDataUrl("");
+    });
+    return () => { active = false; };
+  }, [upiPaymentUri]);
+
+  const donationQrUrl = localQrDataUrl;
 
   const handleCopyUpi = async () => {
     if (!settings.upiId) return;
