@@ -255,7 +255,7 @@ export async function teachBackAction(input: { topicId: string; explanation: str
   if (!topic) throw new Error("Topic not found.");
   const explanation = cleanText(input.explanation, 6000);
   if (!explanation) throw new Error("Explain the concept before submitting.");
-  const report = await analyzeConceptExplanation({ conceptName: topic.name, userTranscript: explanation, classLevel: topic.classLevel });
+  const report = await analyzeConceptExplanation({ conceptName: topic.name, userTranscript: explanation, classLevel: topic.classLevel, sessionUuid: userId });
   const score = Math.min(100, Math.max(0, Number(report.overallScore) || 0));
   await StudyAttempt.create({ userId, kind: "teach-back", title: topic.name, topicId: input.topicId, subject: topic.subject, chapter: topic.chapter, score, confidence: input.confidence, weakAreas: [], details: { feedback: report.feedback_summary } });
   return report;
