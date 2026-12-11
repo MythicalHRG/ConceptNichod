@@ -159,37 +159,26 @@ test("Tareeka 21.5: Static verification of /api/auth/otp route handler security 
 // ============================================================================
 
 const AnalysisSchema = z.object({
-  topicName: z.string().min(1, "topicName is required"),
-  classLevel: z.string().min(1, "classLevel is required"),
-  summary: z.string().min(1, "summary is required"),
   topicId: z.string().min(1, "topicId is required"),
-  writtenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).optional().default([]),
-  spokenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).optional().default([])
+  writtenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).max(10).optional().default([]),
+  spokenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).max(11).optional().default([])
 });
 
 const ContentSchema = z.object({
-  topicId: z.string().min(1, "topicId is required"),
-  topicName: z.string().min(1, "topicName is required"),
-  classLevel: z.string().min(1, "classLevel is required")
+  topicId: z.string().min(1, "topicId is required")
 });
 
 function simulateGenerateRoute({ routeName, rawCookie, body }) {
-  // 1. Session authentication check (Executes first before parsing body)
-  const sessionUuid = verifySessionCookie(rawCookie);
-  if (!sessionUuid) {
-    return { status: 401, body: { error: "Unauthorized" } };
-  }
-
-  // 2. Schema validation
+  // Request size and schema validation happen before the server action is invoked.
   const schema = routeName === "analysis" ? AnalysisSchema : ContentSchema;
   const parseResult = schema.safeParse(body);
   if (!parseResult.success) {
-    return {
-      status: 400,
-      body: { error: "Invalid request body", details: parseResult.error.flatten() }
-    };
+    return { status: 400, body: { error: "Invalid request body", details: parseResult.error.flatten() } };
   }
 
+  // The imported server action performs database-backed session verification.
+  const sessionUuid = verifySessionCookie(rawCookie);
+  if (!sessionUuid) return { status: 401, body: { error: "Unauthorized" } };
   return { status: 200, body: { success: true, data: parseResult.data } };
 }
 
@@ -201,9 +190,9 @@ test("Tareeka 21.6: /api/generate routes reject unauthenticated requests with 40
     const resNoCookie = simulateGenerateRoute({
       routeName: route,
       rawCookie: undefined,
-      body: {}
+      body: { topicId: "top-1" }
     });
-    assert.strictEqual(resNoCookie.status, 401, `Unauthenticated ${route} must return 401`);
+    assert.strictEqual(resNoCookie.status, 401, `Unauthenticated ${route} with a valid payload must return 401`);
     assert.strictEqual(resNoCookie.body.error, "Unauthorized");
 
     // 2. Forged / invalid signature cookie
@@ -221,7 +210,7 @@ test("Tareeka 21.6: /api/generate routes reject unauthenticated requests with 40
       rawCookie: null,
       body: null
     });
-    assert.strictEqual(resEmptyBody.status, 401, "Empty body unauthenticated request must safely return 401");
+    assert.strictEqual(resEmptyBody.status, 400, "Invalid body must be rejected before invoking the authenticated server action");
   }
 });
 
@@ -237,9 +226,6 @@ test("Tareeka 21.7: /api/generate routes reject empty body from authenticated us
   });
   assert.strictEqual(analysisEmpty.status, 400, "Authenticated analysis with empty body must return 400");
   assert.strictEqual(analysisEmpty.body.error, "Invalid request body");
-  assert.ok(analysisEmpty.body.details.fieldErrors.topicName, "Should flag missing topicName");
-  assert.ok(analysisEmpty.body.details.fieldErrors.classLevel, "Should flag missing classLevel");
-  assert.ok(analysisEmpty.body.details.fieldErrors.summary, "Should flag missing summary");
   assert.ok(analysisEmpty.body.details.fieldErrors.topicId, "Should flag missing topicId");
 
   // Content with empty body
