@@ -9,11 +9,28 @@ import { generateTopicSummary } from "@/ai/flows/generate-topic-summary";
 import { generateQuestionsFlow } from "@/ai/flows/generate-questions";
 import { analyzeAnswersFlow, FinalAnalysisOutput } from "@/ai/flows/analyze-answers";
 import { textToSpeech } from "@/ai/flows/text-to-speech";
+import { analyzeConceptExplanation, type AnalyzeConceptExplanationInput, type MasteryReportOutput } from "@/ai/flows/analyze-concept-explanation";
 import { getVerifiedSessionUuid } from "@/lib/session-auth";
 import { checkDistributedRateLimit } from "@/lib/distributed-rate-limiter";
 import { assertActiveNonBlacklistedUser } from "@/lib/ai-flow-auth";
 
-export async function generateContentAction(topicId: string, topicName: string, classLevel: string) {
+export async function analyzeConceptExplanationAction(
+  input: Omit<AnalyzeConceptExplanationInput, "sessionUuid">
+): Promise<MasteryReportOutput> {
+  const rawSession = (await cookies()).get("user_session")?.value;
+  const sessionUuid = await getVerifiedSessionUuid(rawSession);
+  if (!sessionUuid) throw new Error("Please log in to analyze your concept explanation.");
+
+  const rateLimit = await checkDistributedRateLimit(`concept-mirror:${sessionUuid}`, 6, 60 * 1000);
+  if (!rateLimit.success) {
+    throw new Error("Rate limit reached: Maximum 6 oral defenses per minute. Please try again later.");
+  }
+  await assertActiveNonBlacklistedUser(sessionUuid);
+  return analyzeConceptExplanation({ ...input, sessionUuid });
+}
+
+
+export async function generateContentAction(topicId: string) {
   await dbConnect();
 
   const rawSession = (await cookies()).get("user_session")?.value;
@@ -64,9 +81,6 @@ export async function generateContentAction(topicId: string, topicName: string, 
 }
 
 export async function runFinalAnalysisAction(
-  topicName: string,
-  classLevel: string,
-  summary: string,
   writtenAnswers: { question: string; answer: string }[],
   spokenAnswers: { question: string; answer: string }[],
   topicId: string
@@ -172,6 +186,7 @@ export async function runFinalAnalysisAction(
   try {
     const result = await analyzeAnswersFlow({
       topicId,
+      sessionUuid,
       topic: authoritativeTopicName,
       summary: authoritativeSummary.slice(0, 8000),
       classLevel: authoritativeClassLevel,
@@ -239,10 +254,6 @@ export async function revalidateDashboard() {
 /**
  * Kept for backwards compatibility; audio recording is processed directly in the client browser
  */
-export async function getDeepgramSessionKey(): Promise<{ key?: string; error?: string }> {
-  return { error: "Voice input is processed directly in your browser." };
-}
-
 export async function createTopicAction(data: { name: string, subject: string, chapter: string }) {
   await dbConnect();
   const rawSession = (await cookies()).get("user_session")?.value;

@@ -11,7 +11,8 @@ import { redirect } from "next/navigation";
 import { getVerifiedSessionUuid } from "@/lib/session-auth";
 import { ensurePlatformOwnerRole, isPlatformOwner } from "@/lib/owner-access";
 import { normalizeEmail } from "@/lib/email-utils";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LiquidGlassSurface } from "@/components/ui/liquid-glass-surface";
 import { MapPin, GraduationCap, Target, Instagram, Cake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
@@ -108,7 +109,7 @@ export default async function DashboardPage() {
         <h2 className="text-lg font-headline font-bold tracking-tight">ConceptNichod</h2>
       </div>
       {/* User Profile Hero Card */}
-      <Card className="bg-secondary/30 border-primary/20 shadow-sm relative overflow-hidden">
+      <LiquidGlassSurface className="bg-secondary/30 border-primary/20 shadow-sm relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none"></div>
         <CardContent className="p-4 sm:p-6 md:p-8">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
@@ -173,7 +174,7 @@ export default async function DashboardPage() {
             </div>
           </div>
         </CardContent>
-      </Card>
+      </LiquidGlassSurface>
 
       <div className="grid gap-6">
         <div>

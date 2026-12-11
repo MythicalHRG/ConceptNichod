@@ -1,6 +1,7 @@
 import { FlippingBook } from '@/components/flipping-book';
 import { Logo } from '@/components/ui/logo';
 import { DashboardButton } from '@/components/dashboard-button';
+import Link from "next/link";
 
 const FloatingBooks = () => (
   <div className="absolute inset-0 w-full h-full overflow-hidden -z-10">
@@ -41,6 +42,10 @@ export default function Home() {
             <FlippingBook />
           </div>
         </div>
+        <footer className="relative z-10 mt-auto flex flex-wrap items-center justify-center gap-4 pt-8 text-xs text-muted-foreground">
+          <Link href="/privacy" className="hover:text-foreground underline underline-offset-4">Privacy Policy</Link>
+          <Link href="/terms" className="hover:text-foreground underline underline-offset-4">Terms of Service</Link>
+        </footer>
       </main>
   );
 }

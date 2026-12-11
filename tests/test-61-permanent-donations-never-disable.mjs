@@ -48,16 +48,17 @@ test("61.4 Indian phone and dotted VPAs are accepted while placeholders and unsa
 });
 
 test("61.5 donation steps remain visible and no UI can pause donations", () => {
-  for (const file of ["src/app/donate/page.tsx", "src/components/admin/admin-panel.tsx", "src/components/admin/donation-reconciliation.tsx"]) {
+  for (const file of ["src/app/donate/donate-client.tsx", "src/components/admin/admin-panel.tsx", "src/components/admin/donation-reconciliation.tsx"]) {
     const source = read(file);
     assert.doesNotMatch(source, /DISABLED \(PAUSED\)|Donations are temporarily paused|Donations Temporarily Unavailable/);
   }
-  const page = read("src/app/donate/page.tsx");
+  const page = read("src/app/donate/donate-client.tsx");
   assert.ok(page.includes("Step 1 • Pay via Official UPI ID"));
   assert.ok(page.includes("Step 2 • Send UTR & Transaction ID to Admin Panel"));
   assert.ok(page.includes("disabled={submitting || !receiverUpiId}"));
   assert.ok(page.includes("Official UPI ID not configured yet — configure it in Admin Panel"));
-  assert.ok(read("src/app/actions/donation.ts").includes("noStore();"));
+  assert.match(read("src/app/donate/page.tsx"), /export const revalidate = 60/);
+  assert.doesNotMatch(read("src/app/actions/donation.ts"), /noStore\(\)/);
   assert.ok(read("src/components/admin/admin-panel.tsx").includes("Donations: Permanently Enabled"));
   assert.ok(read("src/components/admin/donation-reconciliation.tsx").includes("Donations: Permanently Enabled"));
 });

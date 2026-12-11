@@ -1,13 +1,9 @@
-'use server';
+import "server-only";
 
-import { cookies } from 'next/headers';
 import { callOpenRouter, parseJsonResponse } from '@/lib/openrouter';
-import { getVerifiedSessionUuid } from "@/lib/session-auth";
 import dbConnect from '@/lib/mongoose';
 import ConceptMirror from '@/models/ConceptMirror';
 import MistakeEntry from '@/models/MistakeEntry';
-import { checkDistributedRateLimit } from '@/lib/distributed-rate-limiter';
-import { assertActiveNonBlacklistedUser } from '@/lib/ai-flow-auth';
 import { escapePromptText } from '@/lib/prompt-safety';
 
 export type DetectedMistake = {
@@ -37,6 +33,7 @@ export type AnalyzeConceptExplanationInput = {
   userTranscript: string;
   classLevel?: string;
   durationSeconds?: number;
+  sessionUuid: string;
 };
 
 /** Largest-remainder normalization guaranteeing non-negative integer percentages summing to exact 100. */
@@ -59,23 +56,10 @@ function normalizePercentagesTo100(items: { name: string; value: number }[]): { 
 }
 
 export async function analyzeConceptExplanation(input: AnalyzeConceptExplanationInput): Promise<MasteryReportOutput> {
-  // Authentication check to prevent unauthenticated bot AI-scraping and token draining
-  const rawSession = (await cookies()).get('user_session')?.value;
-  const sessionUuid = await getVerifiedSessionUuid(rawSession);
-  if (!sessionUuid) {
-    throw new Error('Please log in to analyze your concept explanation.');
-  }
-
-  // Rate limiting: 6 oral defense evaluations per minute per user session
-  const rateLimitKey = `concept-mirror:${sessionUuid}`;
-  const rateCheck = await checkDistributedRateLimit(rateLimitKey, 6, 60 * 1000);
-  if (!rateCheck.success) {
-    throw new Error('Rate limit reached: Maximum 6 oral defenses per minute. Please take a moment to reflect before submitting your next defense.');
-  }
-
-  await assertActiveNonBlacklistedUser(sessionUuid);
+  const sessionUuid = input.sessionUuid;
 
   if (!input || typeof input !== 'object' ||
+      typeof sessionUuid !== "string" || !sessionUuid || sessionUuid.length > 128 ||
       typeof input.conceptName !== 'string' || !input.conceptName.trim() || input.conceptName.length > 120 ||
       typeof input.userTranscript !== 'string' || !input.userTranscript.trim() || input.userTranscript.length > 4000 ||
       (input.classLevel !== undefined && (typeof input.classLevel !== 'string' || input.classLevel.length > 50)) ||

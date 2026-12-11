@@ -13,69 +13,59 @@ import {
   SidebarFooter,
 } from "@/components/ui/sidebar";
 import { Logo } from "@/components/ui/logo";
-import dbConnect from "@/lib/mongoose";
 import Topic from "@/models/Topic";
 import { UserProfileButton } from "@/components/auth/user-profile-button";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import User from "@/models/User";
 import Blacklist from "@/models/Blacklist";
 import { ensurePlatformOwnerRole, isPlatformOwner } from "@/lib/owner-access";
-import { getVerifiedSessionUuid } from "@/lib/session-auth";
+import { getVerifiedSessionUser } from "@/lib/session-auth";
 import { normalizeEmail } from "@/lib/email-utils";
+import { DatabaseRetry } from "@/components/dashboard/database-retry";
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const rawSession = (await cookies()).get("user_session")?.value;
-  const userId = await getVerifiedSessionUuid(rawSession);
-  if (!userId) {
-    redirect("/?login=true");
+  let fetchedUser: any = null;
+  try {
+    fetchedUser = await getVerifiedSessionUser();
+  } catch (error) {
+    console.error("Dashboard session lookup error:", error);
   }
+  if (!fetchedUser) redirect("/?login=true");
+
+  const user = await ensurePlatformOwnerRole(fetchedUser);
+  if (!user) redirect("/?login=true");
+  const userId = user.uuid;
+  const isAdmin = isPlatformOwner(user);
 
   let topicsDocs: any[] = [];
   let isDbWakingUp = false;
-  let isAdmin = false;
   let shouldRedirectToLogin = false;
 
   try {
-    await dbConnect();
-    const fetchedUser = await User.findOne({ uuid: userId })
-      .select("uuid username email role")
-      .lean();
-    const user = fetchedUser ? await ensurePlatformOwnerRole(fetchedUser) : fetchedUser;
-    if (!user) {
-      shouldRedirectToLogin = true;
-    } else {
-      isAdmin = isPlatformOwner(user);
-      if (!isAdmin) {
-        const emailVals = Array.from(
-          new Set([String(user.email || "").toLowerCase(), normalizeEmail(String(user.email || ""))].filter(Boolean))
-        );
-        const banClauses: Array<{ type: "email" | "username"; value: string | { $in: string[] } }> = [];
-        if (emailVals.length > 0) banClauses.push({ type: "email", value: { $in: emailVals } });
-        if (user.username) banClauses.push({ type: "username", value: String(user.username).toLowerCase() });
-        const banned = banClauses.length > 0
-          ? await Blacklist.findOne({ $or: banClauses }).select("_id").lean()
-          : null;
-        if (banned) {
-          shouldRedirectToLogin = true;
-        }
-      }
-      if (!shouldRedirectToLogin) {
-        // SidebarNav only needs id & name — never serialize multi-MB topic summaries/analyses here.
-        topicsDocs = await Topic.find({ userId })
-          .select("_id name")
-          .sort({ createdAt: -1 })
-          .limit(200)
-          .lean();
-      }
-    }
+    const [banned, fetchedTopics] = await Promise.all([
+      isAdmin
+        ? Promise.resolve(null)
+        : (() => {
+            const emailVals = Array.from(
+              new Set([String(user.email || "").toLowerCase(), normalizeEmail(String(user.email || ""))].filter(Boolean))
+            );
+            const banClauses: Array<{ type: "email" | "username"; value: string | { $in: string[] } }> = [];
+            if (emailVals.length > 0) banClauses.push({ type: "email", value: { $in: emailVals } });
+            if (user.username) banClauses.push({ type: "username", value: String(user.username).toLowerCase() });
+            return banClauses.length > 0
+              ? Blacklist.findOne({ $or: banClauses }).select("_id").lean()
+              : Promise.resolve(null);
+          })(),
+      Topic.find({ userId }).select("_id name").sort({ createdAt: -1 }).limit(100).lean(),
+    ]);
+    topicsDocs = fetchedTopics;
+    if (banned) shouldRedirectToLogin = true;
   } catch (error) {
-    console.error("Dashboard layout dbConnect error:", error);
+    console.error("Dashboard layout database query error:", error);
     isDbWakingUp = true;
   }
 
@@ -86,8 +76,7 @@ export default async function DashboardLayout({
   if (isDbWakingUp) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-background text-foreground space-y-6">
-        {/* Auto-refresh every 3 seconds until DB is awake */}
-        <meta httpEquiv="refresh" content="3" />
+        <DatabaseRetry />
         <Logo className="w-20 h-20 animate-pulse drop-shadow-xl" />
         <h1 className="text-3xl font-bold font-headline animate-pulse">Waking up the database...</h1>
         <p className="text-muted-foreground text-center max-w-md">

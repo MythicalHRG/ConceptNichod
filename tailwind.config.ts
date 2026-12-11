@@ -1,18 +1,17 @@
 import type {Config} from 'tailwindcss';
 
 export default {
-  darkMode: ['class'],
+  darkMode: ['variant', ['&:is(.dark *)', '&:is(.midnight-neon *)', '&:is(.sunset-amber *)', '&:is(.forest-emerald *)', '&:is(.cyberpunk-indigo *)']],
   content: [
-    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
     extend: {
       fontFamily: {
-        body: ['"PT Sans"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Noto Sans"', 'sans-serif'],
-        headline: ['"Playfair Display"', 'Georgia', 'serif'],
-        rupee: ['system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Noto Sans"', 'sans-serif'],
+        body: ['var(--font-body)', 'var(--font-devanagari)', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        headline: ['var(--font-headline)', 'var(--font-devanagari)', 'Georgia', 'serif'],
+        rupee: ['var(--font-body)', 'system-ui', '"Segoe UI"', 'Roboto', 'sans-serif'],
         code: ['monospace'],
       },
       colors: {

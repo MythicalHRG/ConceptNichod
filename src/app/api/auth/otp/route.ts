@@ -9,65 +9,26 @@ import { getClientIp } from '@/lib/ip';
 import { checkDistributedRateLimit } from '@/lib/distributed-rate-limiter';
 import { normalizeEmail, validateEmailDomain, validateEmail } from '@/lib/email-utils';
 import { PLATFORM_OWNER_EMAIL, PLATFORM_OWNER_USERNAME } from '@/lib/owner-access';
+import { readBoundedJsonObject } from '@/lib/request-body';
 
 const MAX_VERIFY_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds cooldown
 const MAX_OTP_BODY_BYTES = 8_192;
 
-async function readBoundedJsonObject(req: Request, maxBytes: number): Promise<
-  { ok: true; data: Record<string, unknown> } | { ok: false; status: 400 | 413; error: string }
-> {
-  const contentLength = Number(req.headers.get('content-length') || 0);
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    return { ok: false, status: 413, error: 'Request body is too large.' };
+function hashOtp(email: string, otpCode: string): string {
+  const secret = process.env.OTP_HASH_SECRET || process.env.SESSION_SECRET ||
+    (process.env.NODE_ENV === "production" ? "" : "local-development-only-otp-secret");
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    throw new Error("A dedicated 32+ byte OTP_HASH_SECRET or SESSION_SECRET is required.");
   }
-
-  let rawText = '';
-  if (req.body) {
-    const reader = req.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        totalBytes += value.byteLength;
-        if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {});
-          return { ok: false, status: 413, error: 'Request body is too large.' };
-        }
-        chunks.push(value);
-      }
-    }
-    const merged = new Uint8Array(totalBytes);
-    let offset = 0;
-    for (const chunk of chunks) {
-      merged.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    rawText = new TextDecoder().decode(merged);
-  } else {
-    rawText = await req.text();
-    if (new TextEncoder().encode(rawText).byteLength > maxBytes) {
-      return { ok: false, status: 413, error: 'Request body is too large.' };
-    }
-  }
-
-  try {
-    const parsed = JSON.parse(rawText);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, status: 400, error: 'Invalid request payload.' };
-    }
-    return { ok: true, data: parsed as Record<string, unknown> };
-  } catch {
-    return { ok: false, status: 400, error: 'Invalid JSON request body.' };
-  }
+  return crypto.createHmac("sha256", secret).update(`${email}\n${otpCode}`, "utf8").digest("hex");
 }
 
-function timingSafeOtpEquals(expected: string, supplied: string): boolean {
-  const a = crypto.createHash('sha256').update(expected, 'utf8').digest();
-  const b = crypto.createHash('sha256').update(supplied, 'utf8').digest();
-  return crypto.timingSafeEqual(a, b);
+function timingSafeOtpEquals(expectedHash: string, suppliedHash: string): boolean {
+  if (!/^[a-f0-9]{64}$/i.test(expectedHash) || !/^[a-f0-9]{64}$/i.test(suppliedHash)) return false;
+  const expected = Buffer.from(expectedHash, "hex");
+  const supplied = Buffer.from(suppliedHash, "hex");
+  return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
 }
 
 export async function POST(req: Request) {
@@ -146,16 +107,9 @@ export async function POST(req: Request) {
       const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
       if (isPasswordReset === true) {
-        const safeEmail = escapeRegex(email);
-        const safeNormalized = escapeRegex(normalizedEmail);
-        const existingUser = await User.findOne({
-          $or: [
-            { email: new RegExp(`^${safeEmail}$`, 'i') },
-            { email: new RegExp(`^${safeNormalized}$`, 'i') },
-          ],
-        }).select('_id').lean();
+        const existingUser = await User.findOne({ email: { $in: emailCandidates } }).select("_id").lean();
         if (!existingUser) {
-          return NextResponse.json({ error: 'No account registered with this email address.' }, { status: 404 });
+          return NextResponse.json({ success: true, message: "If an eligible account exists, a verification code has been sent." });
         }
       } else {
         // Block reservation of owner email (including Gmail dot variants)
@@ -164,17 +118,9 @@ export async function POST(req: Request) {
         }
 
         // Registration OTP: Check if raw or normalized email is already registered
-        const safeEmail = escapeRegex(email);
-        const safeNormalized = escapeRegex(normalizedEmail);
-
-        const existingUser = await User.findOne({
-          $or: [
-            { email: new RegExp(`^${safeEmail}$`, 'i') },
-            { email: new RegExp(`^${safeNormalized}$`, 'i') },
-          ],
-        }).select('_id').lean();
+        const existingUser = await User.findOne({ email: { $in: emailCandidates } }).select("_id").lean();
         if (existingUser) {
-          return NextResponse.json({ error: 'This email is already registered. Please log in instead.' }, { status: 400 });
+          return NextResponse.json({ success: true, message: "If eligible, a verification code has been sent." });
         }
 
         // Registration OTP: Check if username is provided, blacklisted, reserved, or already taken
@@ -187,12 +133,9 @@ export async function POST(req: Request) {
           if (isUsernameBanned) {
             return NextResponse.json({ error: 'Access denied: This username is banned.' }, { status: 403 });
           }
-          const safeUser = escapeRegex(cleanUser);
-          const existingUsernameUser = await User.findOne({
-            username: new RegExp(`^${safeUser}$`, 'i'),
-          }).select('_id').lean();
+          const existingUsernameUser = await User.findOne({ username: cleanUser }).select("_id").lean();
           if (existingUsernameUser) {
-            return NextResponse.json({ error: 'A user with this username already exists. Please choose a different username.' }, { status: 400 });
+            return NextResponse.json({ success: true, message: "If eligible, a verification code has been sent." });
           }
         }
       }
@@ -225,8 +168,9 @@ export async function POST(req: Request) {
       const expiry = new Date(now.getTime() + 5 * 60 * 1000); // 5 min expiry
 
       // Atomic upsert avoids E11000 concurrent registration races
+      const otpDigest = hashOtp(email, generatedOtp);
       const updatePayload = {
-        otp: generatedOtp,
+        otp: otpDigest,
         expiresAt: expiry,
         isVerified: false,
         attempts: 0,
@@ -278,7 +222,7 @@ export async function POST(req: Request) {
       } catch (mailError) {
         // Release cooldown if email delivery failed so user can immediately retry
         if (savedOtpDoc?._id) {
-          await OtpVerification.deleteOne({ _id: savedOtpDoc._id, otp: generatedOtp }).catch(() => {});
+          await OtpVerification.deleteOne({ _id: savedOtpDoc._id, otp: otpDigest }).catch(() => {});
         }
         throw mailError;
       }
@@ -314,6 +258,7 @@ export async function POST(req: Request) {
       }
 
       const now = new Date();
+      const suppliedOtpHash = hashOtp(email, sanitizedOtp);
       // Increment attempts in MongoDB so parallel requests cannot overwrite one
       // another's counter and bypass the per-code verification limit.
       const otpRecord = await OtpVerification.findOneAndUpdate(
@@ -325,11 +270,11 @@ export async function POST(req: Request) {
       if (!otpRecord) {
         const currentRecord = await OtpVerification.findOne({ email }).lean();
         if (!currentRecord) {
-          return NextResponse.json({ error: 'No verification code requested for this email' }, { status: 404 });
+          return NextResponse.json({ error: "Invalid or expired verification code. Request a new code and try again." }, { status: 400 });
         }
         if (currentRecord.expiresAt <= now) {
           await OtpVerification.deleteOne({ _id: currentRecord._id, expiresAt: { $lte: now } });
-          return NextResponse.json({ error: 'Verification code has expired. Please request a new code.' }, { status: 400 });
+          return NextResponse.json({ error: "Invalid or expired verification code. Request a new code and try again." }, { status: 400 });
         }
         if ((currentRecord.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
           await OtpVerification.deleteOne({
@@ -338,14 +283,14 @@ export async function POST(req: Request) {
             attempts: { $gte: MAX_VERIFY_ATTEMPTS },
           });
           return NextResponse.json(
-            { error: 'Too many incorrect attempts. This code has been invalidated for security. Please request a new one.' },
-            { status: 429 }
+            { error: "Invalid or expired verification code. Request a new code and try again." },
+            { status: 400 }
           );
         }
         return NextResponse.json({ error: 'Verification code is no longer valid. Please request a new one.' }, { status: 400 });
       }
 
-      if (!timingSafeOtpEquals(otpRecord.otp, sanitizedOtp)) {
+      if (!timingSafeOtpEquals(otpRecord.otp, suppliedOtpHash)) {
         if (otpRecord.attempts >= MAX_VERIFY_ATTEMPTS) {
           await OtpVerification.deleteOne({
             _id: otpRecord._id,
@@ -363,7 +308,7 @@ export async function POST(req: Request) {
       // Conditional update prevents a stale request from verifying an expired,
       // replaced, or already-consumed OTP record.
       const verifiedRecord = await OtpVerification.findOneAndUpdate(
-        { _id: otpRecord._id, otp: sanitizedOtp, isVerified: false, expiresAt: { $gt: new Date() } },
+        { _id: otpRecord._id, otp: suppliedOtpHash, isVerified: false, expiresAt: { $gt: new Date() } },
         { $set: { isVerified: true } },
         { new: true }
       );

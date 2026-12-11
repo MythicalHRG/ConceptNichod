@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -604,6 +605,10 @@ export function LoginDialog() {
             </form>
           </TabsContent>
         </Tabs>
+        <div className="flex items-center justify-center gap-4 border-t pt-3 text-xs text-muted-foreground">
+          <Link href="/privacy" target="_blank" className="underline underline-offset-4 hover:text-foreground">Privacy Policy</Link>
+          <Link href="/terms" target="_blank" className="underline underline-offset-4 hover:text-foreground">Terms of Service</Link>
+        </div>
       </DialogContent>
     </Dialog>
   );

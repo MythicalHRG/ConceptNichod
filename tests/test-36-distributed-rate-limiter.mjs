@@ -11,12 +11,13 @@ test("production handlers use the shared MongoDB rate limiter", () => {
     "src/app/api/generate/content/route.ts",
     "src/app/api/generate/analysis/route.ts",
     "src/app/actions/followup.ts",
-    "src/ai/flows/analyze-concept-explanation.ts",
+    "src/app/actions.ts",
+    "src/app/actions/learning.ts",
     "src/app/actions/auth.ts",
   ];
   for (const path of paths) {
     const source = fs.readFileSync(path, "utf8");
-    assert.match(source, /checkDistributedRateLimit|peekDistributedRateLimit/,
+    assert.match(source, /checkDistributedRateLimit|peekDistributedRateLimit|enforcePersistentRateLimit/,
       path + " must use shared storage for production rate limits");
     assert.doesNotMatch(source, /(?<!Distributed)checkRateLimit\(/,
       path + " must not use process-local rate limits");

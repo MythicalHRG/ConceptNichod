@@ -16,6 +16,7 @@ import { PracticeAndAnalysisSection } from "./practice-analysis-section";
 import { SummaryDisplay } from "./summary-display";
 import type { FinalAnalysisOutput } from "@/ai/flows/analyze-answers";
 import { cn } from "@/lib/utils";
+import { LiquidGlassSurface } from "@/components/ui/liquid-glass-surface";
 
 type TopicPageClientProps = {
   topicId: string;
@@ -348,7 +349,7 @@ export function TopicPageClient({ topicId, initialTopic }: TopicPageClientProps)
 
   if (!topic.summary) {
     return (
-      <Card className="text-center">
+      <LiquidGlassSurface className="text-center">
         <CardHeader>
           <CardTitle className="font-headline text-3xl break-words">{topic.name}</CardTitle>
           <CardDescription className="text-base text-muted-foreground">
@@ -368,7 +369,7 @@ export function TopicPageClient({ topicId, initialTopic }: TopicPageClientProps)
             {isGenerating ? "Generating..." : "Generate Summary & Questions"}
           </Button>
         </CardContent>
-      </Card>
+      </LiquidGlassSurface>
     );
   }
 

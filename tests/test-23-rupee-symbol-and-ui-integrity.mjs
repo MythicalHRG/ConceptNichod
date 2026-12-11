@@ -47,7 +47,7 @@ test('Tareeka 23.4: globals.css includes .font-rupee and .rupee-symbol utility c
 });
 
 test('Tareeka 23.5: donate page and admin panel use the Rupee component', () => {
-  const donatePage = fs.readFileSync(path.join(projectRoot, 'src/app/donate/page.tsx'), 'utf8');
+  const donatePage = fs.readFileSync(path.join(projectRoot, 'src/app/donate/donate-client.tsx'), 'utf8');
   const adminPanel = fs.readFileSync(path.join(projectRoot, 'src/components/admin/admin-panel.tsx'), 'utf8');
   
   assert.ok(donatePage.includes('<Rupee'), 'Donate page must use <Rupee component');
@@ -63,7 +63,7 @@ test('Tareeka 23.6: topic-history.tsx wraps topic names in LatexRenderer for mat
 
 test('Tareeka 23.7: Donation recipient is never hardcoded and enablement is not env-gated', () => {
   const donationSetting = fs.readFileSync(path.join(projectRoot, 'src/models/DonationSetting.ts'), 'utf8');
-  const donatePage = fs.readFileSync(path.join(projectRoot, 'src/app/donate/page.tsx'), 'utf8');
+  const donatePage = fs.readFileSync(path.join(projectRoot, 'src/app/donate/donate-client.tsx'), 'utf8');
   const donationAction = fs.readFileSync(path.join(projectRoot, 'src/app/actions/donation.ts'), 'utf8');
 
   assert.ok(donationSetting.includes('upiId: { type: String, default: "" }'), 'DonationSetting must not ship an unverified recipient default');

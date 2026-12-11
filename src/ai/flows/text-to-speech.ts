@@ -2,6 +2,7 @@ import "server-only";
 
 const SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech";
 const MAX_TTS_CHARS = 2500;
+const MAX_TTS_RESPONSE_BYTES = 2_500_000;
 
 type SarvamTtsResponse = {
   audios?: unknown[];
@@ -49,9 +50,18 @@ export async function textToSpeech(text: string): Promise<{ media: string }> {
     );
   }
 
-  const payload = (await response.json()) as SarvamTtsResponse;
-  const audio = payload.audios?.[0];
-  if (typeof audio !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+  const contentLength = Number(response.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_TTS_RESPONSE_BYTES) {
+    throw new Error("Speech response exceeded allowed size limit.");
+  }
+  const rawText = await response.text();
+  if (Buffer.byteLength(rawText, "utf8") > MAX_TTS_RESPONSE_BYTES) {
+    throw new Error("Speech response exceeded allowed size limit.");
+  }
+  const payload = JSON.parse(rawText) as SarvamTtsResponse;
+  const rawAudio = Array.isArray(payload.audios) ? payload.audios[0] : undefined;
+  const audio = typeof rawAudio === "string" ? rawAudio.replace(/\s+/g, "") : undefined;
+  if (typeof audio !== "string" || !audio || audio.length > MAX_TTS_RESPONSE_BYTES || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
     throw new Error("Speech service returned an invalid audio response.");
   }
 

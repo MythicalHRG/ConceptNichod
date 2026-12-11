@@ -1,4 +1,4 @@
-'use server';
+import "server-only";
 
 import { callOpenRouter } from '@/lib/openrouter';
 import { requireOwnedTopicGenerationAccess } from '@/lib/ai-flow-auth';

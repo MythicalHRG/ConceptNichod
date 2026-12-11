@@ -29,12 +29,13 @@ export function SidebarNav({ topics, isAdmin }: { topics: any[], isAdmin?: boole
     { name: "Concept Mirror", href: "/dashboard/concept-mirror", icon: BrainCircuit, isActive: pathname === "/dashboard/concept-mirror" },
     { name: "Study Groups & Chat", href: "/dashboard/study-groups", icon: MessageSquare, isActive: pathname === "/dashboard/study-groups" },
     { name: "AspirantsConnect", href: "/dashboard/aspirants-connect", icon: Users, isActive: pathname === "/dashboard/aspirants-connect" },
+    { name: "Learning Community", href: "/dashboard/community", icon: Users, isActive: pathname === "/dashboard/community" },
     { name: "Support / Donate", href: "/donate", icon: Heart, isActive: pathname === "/donate" },
     { name: "Changelog", href: "/changelog", icon: Sparkles, isActive: pathname === "/changelog" },
   ];
 
   if (isAdmin) {
-    mainNav.push({ name: "Admin Panel", href: "/dashboard/admin", icon: ShieldAlert, isActive: pathname === "/dashboard/admin" });
+    mainNav.push({ name: "Admin Panel", href: "/dashboard/admin", icon: ShieldAlert, isActive: pathname.startsWith("/dashboard/admin") });
   }
 
   return (

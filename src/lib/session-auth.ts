@@ -29,3 +29,25 @@ export async function getVerifiedSessionUuid(rawCookie?: string | null): Promise
     : 0;
   return effectiveTokenVersion === currentVersion ? uuid : null;
 }
+
+
+/** Verify and return the session user in one indexed database read. */
+export async function getVerifiedSessionUser(rawCookie?: string | null) {
+  const cookieValue = rawCookie === undefined
+    ? (await cookies()).get("user_session")?.value
+    : rawCookie;
+  const uuid = verifySessionCookie(cookieValue);
+  if (!uuid) return null;
+
+  await dbConnect();
+  const user = await User.findOne({ uuid })
+    .select("uuid username email role sessionVersion")
+    .lean();
+  if (!user) return null;
+
+  const tokenVersion = getSessionVersionFromCookie(cookieValue) ?? 0;
+  const currentVersion = Number.isSafeInteger(user.sessionVersion) && user.sessionVersion >= 0
+    ? user.sessionVersion
+    : 0;
+  return tokenVersion === currentVersion ? user : null;
+}

@@ -361,6 +361,8 @@ export function UserProfileButton() {
                 variant="outline"
                 size="sm"
                 onClick={() => window.open(`/profile/${encodeURIComponent(user.username)}`, "_blank", "noopener,noreferrer")}
+                disabled={!publicProfileEnabled}
+                title={publicProfileEnabled ? "Open public profile" : "Enable Public Profile in Settings to share your profile"}
                 className="w-full h-8 text-xs justify-center flex-1"
               >
                 <User className="size-3 mr-2" />
@@ -571,7 +573,10 @@ export function UserProfileButton() {
                           </div>
                           <div>
                             <p className="text-xs font-bold text-foreground">{t.label}</p>
-                            <p className="text-[10px] text-muted-foreground">{t.description}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-[10px] text-muted-foreground">{t.description}</p>
+                              {t.id === "liquid-glass" && <span className="rounded bg-sky-500/15 px-1 py-0.5 text-[9px] font-semibold text-sky-700 dark:text-sky-300">WebGL2</span>}
+                            </div>
                           </div>
                         </div>
                       );
@@ -596,6 +601,11 @@ export function UserProfileButton() {
                       </div>
                     </div>
                   </div>
+                  {theme === "liquid-glass" && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Liquid Glass uses WebGL2 optical refraction where supported. Browsers without WebGL2 retain the CSS frosted-glass fallback.
+                    </p>
+                  )}
 
                   {/* Study & Proctoring Notes */}
                   <div className="pt-2 border-t border-border/60 space-y-2">

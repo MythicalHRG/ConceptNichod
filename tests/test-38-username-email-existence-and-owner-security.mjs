@@ -21,12 +21,14 @@ test('38.2 Registration OTP fails closed when email already exists', () => {
   const otpRoutePath = path.resolve('src/app/api/auth/otp/route.ts');
   const content = fs.readFileSync(otpRoutePath, 'utf-8');
 
-  // Verify that when not a password reset, OTP route checks if email already exists
-  assert.ok(content.includes("This email is already registered. Please log in instead."), 'Must reject OTP request if email is already registered');
+  // Duplicate-account responses must not disclose whether the email is registered.
+  assert.ok(content.includes("If eligible, a verification code has been sent."), "Must use a generic response for existing emails");
+  assert.ok(!content.includes("This email is already registered"), "Must not enumerate registered emails");
   // Verify that owner email is blocked from registration OTP
   assert.ok(content.includes("mythicalhrg@gmail.com"), 'Must block owner email from registration OTP');
   // Verify username check in OTP route
-  assert.ok(content.includes("A user with this username already exists. Please choose a different username."), 'Must validate username availability in OTP route');
+  assert.ok(content.includes("If eligible, a verification code has been sent."), "Must use a generic response for taken usernames");
+  assert.ok(!content.includes("A user with this username already exists"), "Must not enumerate registered usernames");
 });
 
 test('38.3 Owner security guards protect mythicalhrg and mythicalhrg@gmail.com', () => {

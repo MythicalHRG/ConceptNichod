@@ -1,5 +1,11 @@
+export interface RateLimitResult {
+  success: boolean;
+  limit: number;
+  remaining: number;
+  resetMs: number;
+}
+
 import { createHash } from "crypto";
-import type { RateLimitResult } from "@/lib/rate-limiter";
 import dbConnect from "@/lib/mongoose";
 import RateLimitCounter from "@/models/RateLimitCounter";
 

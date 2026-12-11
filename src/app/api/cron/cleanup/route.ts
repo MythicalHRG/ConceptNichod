@@ -67,9 +67,7 @@ export async function GET(request: Request) {
       foundAnyCandidates = true;
 
       for (const candidate of candidates) {
-        const broadcast = await Broadcast.findOne({ _id: candidate._id, expiresAt: { $lt: cleanupCutoff } })
-          .select("_id fileUrl").lean();
-        if (!broadcast) continue;
+        const broadcast = candidate;
 
         if (broadcast.fileUrl) {
           let fileKey: string | null = null;

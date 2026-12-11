@@ -16,11 +16,13 @@ test("generation HTTP routes cap input lengths and array sizes before AI executi
   const analysis = fs.readFileSync("src/app/api/generate/analysis/route.ts", "utf8");
   assert.match(analysis, /question: z\.string\(\)\.max\(500\)/);
   assert.match(analysis, /answer: z\.string\(\)\.max\(5000\)/);
-  assert.match(analysis, /summary: z\.string\(\)\.min\(1, .summary is required.\)\.max\(8000\)/);
+  assert.match(analysis, /topicId: z\.string\(\)\.min\(1/);
+  assert.match(analysis, /readBoundedJson/);
   assert.match(analysis, /writtenAnswers: z\.array\(AnswerSchema\)\.max\(10\)/);
   assert.match(analysis, /spokenAnswers: z\.array\(AnswerSchema\)\.max\(11\)/);
   const content = fs.readFileSync("src/app/api/generate/content/route.ts", "utf8");
-  assert.match(content, /topicName: z\.string\(\)\.min\(1, .topicName is required.\)\.max\(200\)/);
+  assert.match(content, /topicId: z\.string\(\)\.min\(1/);
+  assert.match(content, /readBoundedJson/);
 });
 
 test("UPI submission action is protected against duplicate reference creation at the database boundary", () => {

@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import User from "@/models/User";
 import dbConnect from "@/lib/mongoose";

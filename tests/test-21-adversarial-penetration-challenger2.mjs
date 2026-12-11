@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { verifySessionCookie, createSignedSessionCookie } from "../src/lib/session.ts";
-import { checkRateLimit } from "../src/lib/rate-limiter.ts";
+import { checkRateLimit } from "./helpers/rate-limiter.ts";
 
 // ============================================================================
 // PART 1: Endpoint Bypass Tests — /api/auth/otp
@@ -159,37 +159,26 @@ test("Tareeka 21.5: Static verification of /api/auth/otp route handler security 
 // ============================================================================
 
 const AnalysisSchema = z.object({
-  topicName: z.string().min(1, "topicName is required"),
-  classLevel: z.string().min(1, "classLevel is required"),
-  summary: z.string().min(1, "summary is required"),
   topicId: z.string().min(1, "topicId is required"),
-  writtenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).optional().default([]),
-  spokenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).optional().default([])
+  writtenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).max(10).optional().default([]),
+  spokenAnswers: z.array(z.object({ question: z.string(), answer: z.string() })).max(11).optional().default([])
 });
 
 const ContentSchema = z.object({
-  topicId: z.string().min(1, "topicId is required"),
-  topicName: z.string().min(1, "topicName is required"),
-  classLevel: z.string().min(1, "classLevel is required")
+  topicId: z.string().min(1, "topicId is required")
 });
 
 function simulateGenerateRoute({ routeName, rawCookie, body }) {
-  // 1. Session authentication check (Executes first before parsing body)
-  const sessionUuid = verifySessionCookie(rawCookie);
-  if (!sessionUuid) {
-    return { status: 401, body: { error: "Unauthorized" } };
-  }
-
-  // 2. Schema validation
+  // Request size and schema validation happen before the server action is invoked.
   const schema = routeName === "analysis" ? AnalysisSchema : ContentSchema;
   const parseResult = schema.safeParse(body);
   if (!parseResult.success) {
-    return {
-      status: 400,
-      body: { error: "Invalid request body", details: parseResult.error.flatten() }
-    };
+    return { status: 400, body: { error: "Invalid request body", details: parseResult.error.flatten() } };
   }
 
+  // The imported server action performs database-backed session verification.
+  const sessionUuid = verifySessionCookie(rawCookie);
+  if (!sessionUuid) return { status: 401, body: { error: "Unauthorized" } };
   return { status: 200, body: { success: true, data: parseResult.data } };
 }
 
@@ -201,9 +190,9 @@ test("Tareeka 21.6: /api/generate routes reject unauthenticated requests with 40
     const resNoCookie = simulateGenerateRoute({
       routeName: route,
       rawCookie: undefined,
-      body: {}
+      body: { topicId: "top-1" }
     });
-    assert.strictEqual(resNoCookie.status, 401, `Unauthenticated ${route} must return 401`);
+    assert.strictEqual(resNoCookie.status, 401, `Unauthenticated ${route} with a valid payload must return 401`);
     assert.strictEqual(resNoCookie.body.error, "Unauthorized");
 
     // 2. Forged / invalid signature cookie
@@ -221,7 +210,7 @@ test("Tareeka 21.6: /api/generate routes reject unauthenticated requests with 40
       rawCookie: null,
       body: null
     });
-    assert.strictEqual(resEmptyBody.status, 401, "Empty body unauthenticated request must safely return 401");
+    assert.strictEqual(resEmptyBody.status, 400, "Invalid body must be rejected before invoking the authenticated server action");
   }
 });
 
@@ -237,9 +226,6 @@ test("Tareeka 21.7: /api/generate routes reject empty body from authenticated us
   });
   assert.strictEqual(analysisEmpty.status, 400, "Authenticated analysis with empty body must return 400");
   assert.strictEqual(analysisEmpty.body.error, "Invalid request body");
-  assert.ok(analysisEmpty.body.details.fieldErrors.topicName, "Should flag missing topicName");
-  assert.ok(analysisEmpty.body.details.fieldErrors.classLevel, "Should flag missing classLevel");
-  assert.ok(analysisEmpty.body.details.fieldErrors.summary, "Should flag missing summary");
   assert.ok(analysisEmpty.body.details.fieldErrors.topicId, "Should flag missing topicId");
 
   // Content with empty body
@@ -251,24 +237,21 @@ test("Tareeka 21.7: /api/generate routes reject empty body from authenticated us
   assert.strictEqual(contentEmpty.status, 400, "Authenticated content with empty body must return 400");
   assert.strictEqual(contentEmpty.body.error, "Invalid request body");
   assert.ok(contentEmpty.body.details.fieldErrors.topicId, "Should flag missing topicId");
-  assert.ok(contentEmpty.body.details.fieldErrors.topicName, "Should flag missing topicName");
-  assert.ok(contentEmpty.body.details.fieldErrors.classLevel, "Should flag missing classLevel");
 });
 
-test("Tareeka 21.8: Static verification of /api/generate route handlers structure", () => {
+test("Tareeka 21.8: generation routes use bounded parsing and delegate authentication to server actions", () => {
   for (const route of ["analysis", "content"]) {
     const routePath = path.resolve(`src/app/api/generate/${route}/route.ts`);
     assert.ok(fs.existsSync(routePath), `${routePath} must exist`);
     const content = fs.readFileSync(routePath, "utf-8");
-
-    // Session auth check is at top
-    assert.ok(content.includes("getVerifiedSessionUuid"), `${route} must call database-backed session validation`);
-    assert.ok(content.includes("status: 401"), `${route} must return 401 on unauthorized`);
-
-    // Zod validation is performed
+    assert.ok(content.includes("readBoundedJson"), `${route} must use the shared bounded JSON parser`);
     assert.ok(content.includes("safeParse"), `${route} must use Zod safeParse`);
-    assert.ok(content.includes("status: 400"), `${route} must return 400 on invalid body`);
+    assert.ok(content.includes("checkDistributedRateLimit"), `${route} must retain per-IP abuse throttling`);
+    assert.doesNotMatch(content, /getVerifiedSessionUuid|cookies\(\)/, "Route must not duplicate server-action authentication");
   }
+  const actions = fs.readFileSync(path.resolve("src/app/actions.ts"), "utf-8");
+  assert.ok(actions.includes("getVerifiedSessionUuid"));
+  assert.ok(actions.includes("checkDistributedRateLimit"));
 });
 
 // ============================================================================
@@ -354,33 +337,11 @@ test("Tareeka 21.11: Static verification of email-broadcast.ts and feedback.ts e
 // ============================================================================
 
 test("Tareeka 21.12: Middleware defines and enforces required HTTP security headers", () => {
-  const middlewarePath = path.resolve("src/middleware.ts");
-  assert.ok(fs.existsSync(middlewarePath), "src/middleware.ts must exist");
-  const content = fs.readFileSync(middlewarePath, "utf-8");
-
-  // 1. X-Frame-Options: DENY (prevents clickjacking)
-  assert.ok(
-    content.includes("headers.set('X-Frame-Options', 'DENY')"),
-    "Must set X-Frame-Options to DENY"
-  );
-
-  // 2. X-Content-Type-Options: nosniff (prevents MIME sniffing)
-  assert.ok(
-    content.includes("headers.set('X-Content-Type-Options', 'nosniff')"),
-    "Must set X-Content-Type-Options to nosniff"
-  );
-
-  // 3. Referrer-Policy: strict-origin-when-cross-origin
-  assert.ok(
-    content.includes("headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')"),
-    "Must set Referrer-Policy to strict-origin-when-cross-origin"
-  );
-
-  // 4. Permissions-Policy
-  assert.ok(
-    content.includes("Permissions-Policy"),
-    "Must set Permissions-Policy"
-  );
+  const content = fs.readFileSync(path.resolve("next.config.mjs"), "utf-8");
+  const requiredHeaders = ["X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Content-Security-Policy"];
+  for (const header of requiredHeaders) assert.ok(content.includes(header), `next.config.mjs must define ${header}`);
+  const middleware = fs.readFileSync(path.resolve("src/middleware.ts"), "utf-8");
+  assert.doesNotMatch(middleware, /headers\.set\(/, "Middleware must not duplicate security-header helpers");
   assert.ok(
     content.includes("camera=()"),
     "Must disable camera in Permissions-Policy"
@@ -408,13 +369,7 @@ test("Tareeka 21.12: Middleware defines and enforces required HTTP security head
     "CSP must specify default-src 'self'"
   );
 
-  // 6. Security headers applied to both redirect and next responses
-  assert.ok(
-    content.includes("addSecurityHeaders(redirectResponse)"),
-    "Must apply security headers to redirect responses"
-  );
-  assert.ok(
-    content.includes("addSecurityHeaders(response)"),
-    "Must apply security headers to standard next responses"
-  );
+  // next.config applies the same policy to every route; middleware only gates sessions.
+  assert.ok(content.includes("source: '/(.*)'"), "Security headers must apply to every route");
+  assert.ok(content.includes("headers: ["), "Global security headers must be configured centrally");
 });

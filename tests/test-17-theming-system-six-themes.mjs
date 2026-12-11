@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-// Exact 6 themes specification defined in PROJECT.md and ORIGINAL_REQUEST.md
+// Exact 7 themes specification defined in PROJECT.md and ORIGINAL_REQUEST.md
 export const THEMES = [
   "light",
   "dark",
   "midnight-neon",
   "sunset-amber",
   "forest-emerald",
-  "cyberpunk-indigo"
+  "cyberpunk-indigo",
+  "liquid-glass"
 ];
 
 export const THEME_METADATA = {
@@ -49,6 +50,12 @@ export const THEME_METADATA = {
     base: "dark",
     primaryHue: 260, // Deep electric indigo/violet
     description: "Futuristic synthwave neon violet and deep indigo"
+  },
+  "liquid-glass": {
+    label: "Liquid Glass",
+    base: "light",
+    primaryHue: 198,
+    description: "WebGL2 optical refraction with CSS fallback"
   }
 };
 
@@ -65,8 +72,8 @@ export function resolveEffectiveTheme(requestedTheme, systemPrefersDark = false)
   return THEMES.includes(normalized) ? normalized : "light";
 }
 
-test("Tareeka 17: Six-theme registry defines exactly six distinct, valid themes", () => {
-  assert.strictEqual(THEMES.length, 6, "Must define exactly 6 themes");
+test("Tareeka 17: Seven-theme registry defines exactly seven distinct, valid themes", () => {
+  assert.strictEqual(THEMES.length, 7, "Must define exactly 7 themes");
   
   const expectedThemes = [
     "light",
@@ -74,7 +81,8 @@ test("Tareeka 17: Six-theme registry defines exactly six distinct, valid themes"
     "midnight-neon",
     "sunset-amber",
     "forest-emerald",
-    "cyberpunk-indigo"
+    "cyberpunk-indigo",
+    "liquid-glass"
   ];
 
   for (const theme of expectedThemes) {
@@ -84,7 +92,7 @@ test("Tareeka 17: Six-theme registry defines exactly six distinct, valid themes"
 
   // Ensure all theme identifiers are unique lowercase kebab-case
   const uniqueSet = new Set(THEMES);
-  assert.strictEqual(uniqueSet.size, 6, "All 6 theme identifiers must be unique");
+  assert.strictEqual(uniqueSet.size, 7, "All 6 theme identifiers must be unique");
   for (const t of THEMES) {
     assert.match(t, /^[a-z0-9-]+$/, `Theme '${t}' must be lowercase kebab-case`);
   }
@@ -233,7 +241,7 @@ test("Tareeka 17: Static verification - ThemeProvider setup references supported
   );
 });
 
-test("Tareeka 17: Navbar renders ThemeToggle with all 6 themes and does not define rogue ModeToggle", () => {
+test("Tareeka 17: Navbar renders ThemeToggle with all 7 themes and does not define rogue ModeToggle", () => {
   const navbarPath = path.resolve("src/components/dashboard/navbar.tsx");
   assert.ok(fs.existsSync(navbarPath), "navbar.tsx must exist");
   const content = fs.readFileSync(navbarPath, "utf-8");

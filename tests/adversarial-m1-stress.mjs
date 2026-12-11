@@ -11,7 +11,7 @@ import {
   peekRateLimit,
   recordFailedAttempt,
   resetRateLimit
-} from "../src/lib/rate-limiter.ts";
+} from "./helpers/rate-limiter.ts";
 
 // Transpile src/lib/ip.ts for direct Node ESM execution with mock headers
 const ipTsSource = fs.readFileSync(path.resolve("src/lib/ip.ts"), "utf-8")
@@ -86,13 +86,18 @@ test("Challenger 1.4: Malformed, punctuated, and injection cookie values fail cl
 
 test("Challenger 1.5: Backward compatibility probe - unsigned UUID behavior", () => {
   const rawUuid = "abcdef12-3456-7890-abcd-ef1234567890";
-  // The system permits valid UUID format for zero-downtime rolling migration
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousUnsignedFlag = process.env.ALLOW_UNSIGNED_DEV_SESSION;
+  process.env.NODE_ENV = "development";
+  process.env.ALLOW_UNSIGNED_DEV_SESSION = "true";
   const result = verifySessionCookie(rawUuid);
   assert.strictEqual(result, rawUuid, "Unsigned valid UUID is accepted during rolling migration");
 
   // But invalid UUID strings without dot must fail
   assert.strictEqual(verifySessionCookie("not-a-valid-uuid-format"), null, "Invalid unsigned string must return null");
   assert.strictEqual(verifySessionCookie("abcdef12-3456-7890-abcd-ef123456789g"), null, "Non-hex unsigned string must return null");
+  if (previousNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousNodeEnv;
+  if (previousUnsignedFlag === undefined) delete process.env.ALLOW_UNSIGNED_DEV_SESSION; else process.env.ALLOW_UNSIGNED_DEV_SESSION = previousUnsignedFlag;
 });
 
 // =====================================================================
@@ -271,7 +276,7 @@ test("Challenger 4.1: Public profile data projection never leaks sensitive IP or
   const content = fs.readFileSync(profileFilePath, "utf-8");
   const publicUserQuery = content.slice(content.indexOf("export async function getPublicProfileData("), content.indexOf("if (!user ||"));
   const allowedFields = ["username", "fullName", "classLevel", "examFocus", "city", "instagram", "snapchat", "bio"];
-  assert.ok(publicUserQuery.includes('.select("username fullName classLevel examFocus city instagram snapchat bio publicProfileEnabled")'),
+  assert.ok(publicUserQuery.includes('.select("uuid username fullName classLevel examFocus city instagram snapchat bio publicProfileEnabled")'),
     "Public profile must use a positive field allowlist");
 
   const mockDbUser = {
