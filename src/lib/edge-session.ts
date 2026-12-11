@@ -5,15 +5,15 @@ function cleanSessionSecret(value?: string): string {
 }
 
 function getSessionSecret(): string {
-  const configured = cleanSessionSecret(process.env.SESSION_SECRET) || cleanSessionSecret(process.env.ENCRYPTION_SECRET_KEY);
+  const configured = cleanSessionSecret(process.env.SESSION_SECRET);
   if (configured) {
     if (process.env.NODE_ENV === "production" && new TextEncoder().encode(configured).length < 32) {
-      throw new Error("SESSION_SECRET or ENCRYPTION_SECRET_KEY must contain at least 32 bytes in production.");
+      throw new Error("SESSION_SECRET must contain at least 32 bytes in production.");
     }
     return configured;
   }
   if (process.env.NODE_ENV === "production") {
-    throw new Error("SESSION_SECRET or ENCRYPTION_SECRET_KEY must be configured with a strong random secret in production.");
+    throw new Error("SESSION_SECRET must be configured with a dedicated 32+ byte secret in production.");
   }
   return "local-development-only-session-secret-not-for-production";
 }
@@ -47,7 +47,7 @@ export async function verifyEdgeSessionCookie(cookieValue?: string | null): Prom
   const parts = cookieValue.trim().split(".");
   if (parts.length !== 4) {
     const trimmed = cookieValue.trim();
-    if (process.env.NODE_ENV !== "production" && process.env.STRICT_SESSION_SIGNING !== "true" && UUID_REGEX.test(trimmed)) {
+    if (process.env.NODE_ENV === "development" && process.env.ALLOW_UNSIGNED_DEV_SESSION === "true" && UUID_REGEX.test(trimmed)) {
       return trimmed;
     }
     return null;
