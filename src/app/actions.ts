@@ -30,7 +30,7 @@ export async function analyzeConceptExplanationAction(
 }
 
 
-export async function generateContentAction(topicId: string, topicName: string, classLevel: string) {
+export async function generateContentAction(topicId: string) {
   await dbConnect();
 
   const rawSession = (await cookies()).get("user_session")?.value;
@@ -81,9 +81,6 @@ export async function generateContentAction(topicId: string, topicName: string, 
 }
 
 export async function runFinalAnalysisAction(
-  topicName: string,
-  classLevel: string,
-  summary: string,
   writtenAnswers: { question: string; answer: string }[],
   spokenAnswers: { question: string; answer: string }[],
   topicId: string

@@ -9,60 +9,11 @@ import { getClientIp } from '@/lib/ip';
 import { checkDistributedRateLimit } from '@/lib/distributed-rate-limiter';
 import { normalizeEmail, validateEmailDomain, validateEmail } from '@/lib/email-utils';
 import { PLATFORM_OWNER_EMAIL, PLATFORM_OWNER_USERNAME } from '@/lib/owner-access';
+import { readBoundedJsonObject } from '@/lib/request-body';
 
 const MAX_VERIFY_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds cooldown
 const MAX_OTP_BODY_BYTES = 8_192;
-
-async function readBoundedJsonObject(req: Request, maxBytes: number): Promise<
-  { ok: true; data: Record<string, unknown> } | { ok: false; status: 400 | 413; error: string }
-> {
-  const contentLength = Number(req.headers.get('content-length') || 0);
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    return { ok: false, status: 413, error: 'Request body is too large.' };
-  }
-
-  let rawText = '';
-  if (req.body) {
-    const reader = req.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        totalBytes += value.byteLength;
-        if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {});
-          return { ok: false, status: 413, error: 'Request body is too large.' };
-        }
-        chunks.push(value);
-      }
-    }
-    const merged = new Uint8Array(totalBytes);
-    let offset = 0;
-    for (const chunk of chunks) {
-      merged.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    rawText = new TextDecoder().decode(merged);
-  } else {
-    rawText = await req.text();
-    if (new TextEncoder().encode(rawText).byteLength > maxBytes) {
-      return { ok: false, status: 413, error: 'Request body is too large.' };
-    }
-  }
-
-  try {
-    const parsed = JSON.parse(rawText);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, status: 400, error: 'Invalid request payload.' };
-    }
-    return { ok: true, data: parsed as Record<string, unknown> };
-  } catch {
-    return { ok: false, status: 400, error: 'Invalid JSON request body.' };
-  }
-}
 
 function hashOtp(email: string, otpCode: string): string {
   const secret = process.env.OTP_HASH_SECRET || process.env.SESSION_SECRET ||
