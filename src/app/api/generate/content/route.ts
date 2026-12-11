@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     }
 
     const { topicId } = parseResult.data;
-    if (!topicId.trim() || !topicName.trim() || !classLevel.trim()) {
+    if (!topicId.trim()) {
       return NextResponse.json(
         { error: 'Required content fields cannot be blank.' },
         { status: 400 }

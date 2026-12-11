@@ -39,16 +39,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const {
-      topicName,
-      classLevel,
-      summary,
-      writtenAnswers,
-      spokenAnswers,
-      topicId,
-    } = parseResult.data;
+    const { writtenAnswers, spokenAnswers, topicId } = parseResult.data;
 
-    if (!topicName.trim() || !classLevel.trim() || !summary.trim() || !topicId.trim()) {
+    if (!topicId.trim()) {
       return NextResponse.json(
         { error: 'Required analysis fields cannot be blank.' },
         { status: 400 }
