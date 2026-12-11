@@ -246,6 +246,38 @@
   }
 }
 
+.liquid-glass {
+  --background: 210 35% 96%;
+  --foreground: 220 25% 12%;
+  --card: 210 35% 99%;
+  --card-foreground: 220 25% 12%;
+  --popover: 210 35% 99%;
+  --popover-foreground: 220 25% 12%;
+  --primary: 198 85% 48%;
+  --primary-foreground: 210 35% 99%;
+  --secondary: 205 25% 90%;
+  --secondary-foreground: 220 25% 12%;
+  --muted: 205 25% 90%;
+  --muted-foreground: 215 15% 42%;
+  --accent: 195 55% 84%;
+  --accent-foreground: 220 25% 12%;
+  --border: 205 25% 78%;
+  --input: 205 25% 82%;
+  --ring: 198 85% 48%;
+  --sidebar-background: 210 35% 97%;
+  --sidebar-foreground: 220 25% 12%;
+  --sidebar-primary: 198 85% 48%;
+  --sidebar-primary-foreground: 210 35% 99%;
+  --sidebar-accent: 205 25% 90%;
+  --sidebar-accent-foreground: 220 25% 12%;
+  --sidebar-border: 205 25% 78%;
+  --sidebar-ring: 198 85% 48%;
+  --glass-card-tint: 72%;
+  --glass-card-tint-dark: 44%;
+  --glass-card-blur: 18px;
+  color-scheme: light;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -460,5 +492,41 @@
       transform: scale(1.08);
       opacity: 1;
     }
+  }
+}
+
+
+@layer components {
+  .liquid-glass-card-fallback {
+    color: hsl(var(--foreground));
+    background: color-mix(in srgb, hsl(var(--card)) 76%, transparent);
+    border: 1px solid hsl(var(--border) / 0.72);
+    backdrop-filter: blur(var(--glass-card-blur, 18px)) saturate(155%);
+    -webkit-backdrop-filter: blur(var(--glass-card-blur, 18px)) saturate(155%);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+  }
+  .liquid-glass [data-sidebar="sidebar"],
+  .liquid-glass [data-sidebar="header"],
+  .liquid-glass [role="dialog"] {
+    background: hsl(var(--card) / 0.76);
+    border-color: hsl(var(--border) / 0.72);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+  }
+  .liquid-glass .dashboard-gradient {
+    background:
+      radial-gradient(circle at 100% 0%, hsl(var(--primary) / 0.16), transparent 42%),
+      radial-gradient(circle at 0% 100%, hsl(var(--accent) / 0.18), transparent 52%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass *,
+  .liquid-glass *::before,
+  .liquid-glass *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
