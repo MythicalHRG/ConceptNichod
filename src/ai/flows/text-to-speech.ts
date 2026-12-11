@@ -60,8 +60,8 @@ export async function textToSpeech(text: string): Promise<{ media: string }> {
   }
   const payload = JSON.parse(rawText) as SarvamTtsResponse;
   const rawAudio = Array.isArray(payload.audios) ? payload.audios[0] : undefined;
-  const audio = typeof rawAudio === "string" ? rawAudio.replace(/\s+/g, "") : "";
-  if (!audio || audio.length > MAX_TTS_RESPONSE_BYTES || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+  const audio = typeof rawAudio === "string" ? rawAudio.replace(/\s+/g, "") : undefined;
+  if (typeof audio !== "string" || !audio || audio.length > MAX_TTS_RESPONSE_BYTES || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
     throw new Error("Speech service returned an invalid audio response.");
   }
 
