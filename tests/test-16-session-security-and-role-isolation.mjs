@@ -82,8 +82,14 @@ test("Tareeka 16: Malformed, truncated, or empty session tokens fail closed", ()
 
 test("Tareeka 16: Backward compatibility - valid unsigned UUID format is accepted during rolling migration", () => {
   const legacyUuid = "abcdef12-3456-7890-abcd-ef1234567890";
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousUnsignedFlag = process.env.ALLOW_UNSIGNED_DEV_SESSION;
+  process.env.NODE_ENV = "development";
+  process.env.ALLOW_UNSIGNED_DEV_SESSION = "true";
   const verified = verifySessionCookie(legacyUuid);
-  assert.strictEqual(verified, legacyUuid, "Legacy valid UUID format should be verified for zero-downtime migration");
+  assert.strictEqual(verified, legacyUuid, "Unsigned UUID requires explicit local-development opt-in");
+  if (previousNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousNodeEnv;
+  if (previousUnsignedFlag === undefined) delete process.env.ALLOW_UNSIGNED_DEV_SESSION; else process.env.ALLOW_UNSIGNED_DEV_SESSION = previousUnsignedFlag;
 });
 
 

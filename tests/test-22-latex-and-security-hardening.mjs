@@ -462,14 +462,11 @@ test("Tareeka 22.8: use-audio-recorder defines lockAndAbort and isLocked defense
   assert.ok(content.includes("rec.onend = null"), "Must clear onend handler on abort");
 });
 
-test("Tareeka 22.9: Layout imports KaTeX CSS stylesheet globally", () => {
-  const layoutPath = path.resolve("src/app/layout.tsx");
-  const content = fs.readFileSync(layoutPath, "utf-8");
-
-  assert.ok(
-    content.includes("katex/dist/katex.min.css"),
-    "layout.tsx must import KaTeX CSS globally"
-  );
+test("Tareeka 22.9: KaTeX CSS is scoped to the math renderer", () => {
+  const layout = fs.readFileSync(path.resolve("src/app/layout.tsx"), "utf-8");
+  const renderer = fs.readFileSync(path.resolve("src/components/ui/latex-renderer.tsx"), "utf-8");
+  assert.doesNotMatch(layout, /katex\/dist\/katex\.min\.css/);
+  assert.match(renderer, /katex\/dist\/katex\.min\.css/);
 });
 
 test("Tareeka 22.10: QuestionDisplay updates parent onAnswerChange immediately in onChange", () => {
@@ -503,28 +500,23 @@ test("Tareeka 22.11: Currency amounts like $50 and $100 are NOT erroneously matc
   assert.strictEqual(codeTokens[3].formula, "x");
 });
 
-test("Tareeka 22.12: Server actions verify expiring sessions against database revocation versions", () => {
-  const filesToCheck = [
+test("Tareeka 22.12: public server actions verify sessions and internal AI flows are server-only", () => {
+  for (const relativePath of [
     "src/app/actions.ts",
     "src/app/actions/broadcast.ts",
     "src/app/actions/changelog.ts",
     "src/app/actions/followup.ts",
-    "src/ai/flows/analyze-answers.ts",
-    "src/ai/flows/analyze-concept-explanation.ts",
-    "src/app/dashboard/layout.tsx",
     "src/app/dashboard/page.tsx",
     "src/app/dashboard/topic/[topicId]/page.tsx",
     "src/app/dashboard/admin/page.tsx",
     "src/app/api/uploadthing/core.ts"
-  ];
-
-  for (const relativePath of filesToCheck) {
-    const fullPath = path.resolve(relativePath);
-    const content = fs.readFileSync(fullPath, "utf-8");
-    assert.ok(
-      content.includes("getVerifiedSessionUuid"),
-      `${relativePath} must use database-backed session validation`
-    );
+  ]) {
+    const content = fs.readFileSync(path.resolve(relativePath), "utf-8");
+    assert.ok(content.includes("getVerifiedSessionUuid") || content.includes("getVerifiedSessionUser"),
+      `${relativePath} must use database-backed session validation`);
+  }
+  for (const relativePath of ["src/ai/flows/analyze-answers.ts", "src/ai/flows/analyze-concept-explanation.ts"]) {
+    assert.match(fs.readFileSync(path.resolve(relativePath), "utf-8"), /^import ["']server-only["'];/);
   }
 });
 

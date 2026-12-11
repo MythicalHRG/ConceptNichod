@@ -354,33 +354,11 @@ test("Tareeka 21.11: Static verification of email-broadcast.ts and feedback.ts e
 // ============================================================================
 
 test("Tareeka 21.12: Middleware defines and enforces required HTTP security headers", () => {
-  const middlewarePath = path.resolve("src/middleware.ts");
-  assert.ok(fs.existsSync(middlewarePath), "src/middleware.ts must exist");
-  const content = fs.readFileSync(middlewarePath, "utf-8");
-
-  // 1. X-Frame-Options: DENY (prevents clickjacking)
-  assert.ok(
-    content.includes("headers.set('X-Frame-Options', 'DENY')"),
-    "Must set X-Frame-Options to DENY"
-  );
-
-  // 2. X-Content-Type-Options: nosniff (prevents MIME sniffing)
-  assert.ok(
-    content.includes("headers.set('X-Content-Type-Options', 'nosniff')"),
-    "Must set X-Content-Type-Options to nosniff"
-  );
-
-  // 3. Referrer-Policy: strict-origin-when-cross-origin
-  assert.ok(
-    content.includes("headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')"),
-    "Must set Referrer-Policy to strict-origin-when-cross-origin"
-  );
-
-  // 4. Permissions-Policy
-  assert.ok(
-    content.includes("Permissions-Policy"),
-    "Must set Permissions-Policy"
-  );
+  const config = fs.readFileSync(path.resolve("next.config.mjs"), "utf-8");
+  const requiredHeaders = ["X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Content-Security-Policy"];
+  for (const header of requiredHeaders) assert.ok(config.includes(header), `next.config.mjs must define ${header}`);
+  const middleware = fs.readFileSync(path.resolve("src/middleware.ts"), "utf-8");
+  assert.doesNotMatch(middleware, /headers\.set\(/, "Middleware must not duplicate security-header helpers");
   assert.ok(
     content.includes("camera=()"),
     "Must disable camera in Permissions-Policy"

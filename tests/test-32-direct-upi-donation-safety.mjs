@@ -42,11 +42,11 @@ test("validation covers donor name, 12-digit UTR, Transaction ID and admin amoun
 });
 
 test("public donation form has no donor-entered amount and submits both references", () => {
-  const page = read("src/app/donate/page.tsx");
+  const page = read("src/app/donate/donate-client.tsx");
   assert.match(page, /donorName/);
   assert.match(page, /transactionId/);
   assert.match(page, /submitDonationTransaction/);
-  assert.match(page, /qr\.png/);
+  assert.match(page, /QRCode\.toDataURL/);
   assert.doesNotMatch(page, /name=["']amount["']/);
 });
 

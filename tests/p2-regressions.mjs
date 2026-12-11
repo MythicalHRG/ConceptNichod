@@ -104,9 +104,11 @@ test("broadcast model no longer declares an automatic TTL index", () => {
 });
 
 test("Owner broadcast uploads have constrained MIME types and file sizes", () => {
-  assert.match(uploadthing, /image: \{ maxFileSize: "16MB"/);
+  assert.match(uploadthing, /"image\/png": \{ maxFileSize: "8MB"/);
+  assert.match(uploadthing, /"image\/jpeg": \{ maxFileSize: "8MB"/);
+  assert.match(uploadthing, /"image\/webp": \{ maxFileSize: "8MB"/);
   assert.match(uploadthing, /pdf: \{ maxFileSize: "16MB"/);
-  assert.match(uploadthing, /text: \{ maxFileSize: "2MB"/);
+  assert.match(uploadthing, /"text\/plain": \{ maxFileSize: "2MB"/);
   assert.doesNotMatch(uploadthing, /512MB/);
 });
 
