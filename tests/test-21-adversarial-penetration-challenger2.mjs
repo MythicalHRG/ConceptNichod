@@ -354,9 +354,9 @@ test("Tareeka 21.11: Static verification of email-broadcast.ts and feedback.ts e
 // ============================================================================
 
 test("Tareeka 21.12: Middleware defines and enforces required HTTP security headers", () => {
-  const config = fs.readFileSync(path.resolve("next.config.mjs"), "utf-8");
+  const content = fs.readFileSync(path.resolve("next.config.mjs"), "utf-8");
   const requiredHeaders = ["X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Content-Security-Policy"];
-  for (const header of requiredHeaders) assert.ok(config.includes(header), `next.config.mjs must define ${header}`);
+  for (const header of requiredHeaders) assert.ok(content.includes(header), `next.config.mjs must define ${header}`);
   const middleware = fs.readFileSync(path.resolve("src/middleware.ts"), "utf-8");
   assert.doesNotMatch(middleware, /headers\.set\(/, "Middleware must not duplicate security-header helpers");
   assert.ok(
