@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import Script from 'next/script';
 import { Noto_Sans, Noto_Sans_Devanagari, Playfair_Display } from 'next/font/google';
 import { BackgroundMusicLoader } from '@/components/ui/background-music-loader';
 
@@ -9,6 +8,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { AuthProvider } from '@/components/auth/auth-context';
 import { LoginDialog } from '@/components/auth/login-dialog';
 import { AnimatedBackground } from '@/components/ui/animated-background';
+import { AdSenseConsent } from '@/components/adsense-consent';
 import NextTopLoader from 'nextjs-toploader';
 
 const fontBody = Noto_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body', display: 'swap' });
@@ -38,13 +38,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${fontBody.variable} ${fontDevanagari.variable} ${fontHeadline.variable}`}>
-      <head>
-        <Script 
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4590877037311160"
-          strategy="lazyOnload"
-          crossOrigin="anonymous" 
-        />
-      </head>
       <body className="font-body antialiased relative min-h-screen overflow-x-hidden selection:bg-primary/20">
         <ThemeProvider
           attribute="class"
@@ -59,6 +52,7 @@ export default function RootLayout({
           <AuthProvider>
             {children}
             <LoginDialog />
+            <AdSenseConsent />
           </AuthProvider>
           <Toaster />
         </ThemeProvider>
