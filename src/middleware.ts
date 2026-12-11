@@ -10,8 +10,8 @@ export async function middleware(request: NextRequest) {
 
   if (!verifiedSessionUuid && isProtected) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "?login=true";
+    url.pathname = '/';
+    url.search = '?login=true';
     return NextResponse.redirect(url);
   }
 

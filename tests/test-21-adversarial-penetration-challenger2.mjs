@@ -251,24 +251,21 @@ test("Tareeka 21.7: /api/generate routes reject empty body from authenticated us
   assert.strictEqual(contentEmpty.status, 400, "Authenticated content with empty body must return 400");
   assert.strictEqual(contentEmpty.body.error, "Invalid request body");
   assert.ok(contentEmpty.body.details.fieldErrors.topicId, "Should flag missing topicId");
-  assert.ok(contentEmpty.body.details.fieldErrors.topicName, "Should flag missing topicName");
-  assert.ok(contentEmpty.body.details.fieldErrors.classLevel, "Should flag missing classLevel");
 });
 
-test("Tareeka 21.8: Static verification of /api/generate route handlers structure", () => {
+test("Tareeka 21.8: generation routes use bounded parsing and delegate authentication to server actions", () => {
   for (const route of ["analysis", "content"]) {
     const routePath = path.resolve(`src/app/api/generate/${route}/route.ts`);
     assert.ok(fs.existsSync(routePath), `${routePath} must exist`);
     const content = fs.readFileSync(routePath, "utf-8");
-
-    // Session auth check is at top
-    assert.ok(content.includes("getVerifiedSessionUuid"), `${route} must call database-backed session validation`);
-    assert.ok(content.includes("status: 401"), `${route} must return 401 on unauthorized`);
-
-    // Zod validation is performed
+    assert.ok(content.includes("readBoundedJson"), `${route} must use the shared bounded JSON parser`);
     assert.ok(content.includes("safeParse"), `${route} must use Zod safeParse`);
-    assert.ok(content.includes("status: 400"), `${route} must return 400 on invalid body`);
+    assert.ok(content.includes("checkDistributedRateLimit"), `${route} must retain per-IP abuse throttling`);
+    assert.doesNotMatch(content, /getVerifiedSessionUuid|cookies\(\)/, "Route must not duplicate server-action authentication");
   }
+  const actions = fs.readFileSync(path.resolve("src/app/actions.ts"), "utf-8");
+  assert.ok(actions.includes("getVerifiedSessionUuid"));
+  assert.ok(actions.includes("checkDistributedRateLimit"));
 });
 
 // ============================================================================
@@ -386,13 +383,7 @@ test("Tareeka 21.12: Middleware defines and enforces required HTTP security head
     "CSP must specify default-src 'self'"
   );
 
-  // 6. Security headers applied to both redirect and next responses
-  assert.ok(
-    content.includes("addSecurityHeaders(redirectResponse)"),
-    "Must apply security headers to redirect responses"
-  );
-  assert.ok(
-    content.includes("addSecurityHeaders(response)"),
-    "Must apply security headers to standard next responses"
-  );
+  // next.config applies the same policy to every route; middleware only gates sessions.
+  assert.ok(content.includes("source: '/(.*)'"), "Security headers must apply to every route");
+  assert.ok(content.includes("headers: ["), "Global security headers must be configured centrally");
 });

@@ -162,15 +162,17 @@ test("Audit Remediation 30.8: Donor info action queries public donors safely", (
 test("Audit Remediation 30.9: Rate limiting is strictly enforced on feedback, followup, and concept mirror", () => {
   const feedbackPath = path.resolve("src/app/actions/feedback.ts");
   const followupPath = path.resolve("src/app/actions/followup.ts");
-  const mirrorPath = path.resolve("src/ai/flows/analyze-concept-explanation.ts");
+  const mirrorPath = path.resolve("src/app/actions.ts");
 
   const feedbackContent = fs.readFileSync(feedbackPath, "utf-8");
   const followupContent = fs.readFileSync(followupPath, "utf-8");
   const mirrorContent = fs.readFileSync(mirrorPath, "utf-8");
+  const teachBackContent = fs.readFileSync(path.resolve("src/app/actions/learning.ts"), "utf-8");
 
   assert.ok(feedbackContent.includes("checkDistributedRateLimit"), "Feedback action must enforce checkRateLimit");
   assert.ok(followupContent.includes("checkDistributedRateLimit"), "Follow-up action must enforce checkRateLimit");
-  assert.ok(mirrorContent.includes("checkDistributedRateLimit"), "Concept mirror must enforce checkRateLimit");
+  assert.ok(mirrorContent.includes("checkDistributedRateLimit"), "Concept mirror server action must enforce shared rate limiting");
+  assert.ok(teachBackContent.includes("enforcePersistentRateLimit"), "Teach-back action must enforce persistent rate limiting");
 });
 
 test("Audit Remediation 30.10: Concept Mirror prompt defends against prompt injection with XML delimiters", () => {
