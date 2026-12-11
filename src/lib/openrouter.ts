@@ -9,14 +9,20 @@ const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 export const DEFAULT_MODEL = "openrouter/free";
 const MAX_OPENROUTER_RESPONSE_BYTES = 500_000;
 const MAX_OPENROUTER_INPUT_CHARS = 80_000;
-const MAX_OPENROUTER_REQUEST_ATTEMPTS = 6;
+const MAX_OPENROUTER_REQUEST_ATTEMPTS = 30;
 
 export interface OpenRouterMessage {
   role: "system" | "user" | "assistant";
   content: string;
 }
 
-let currentKeyIndex = 0;
+let currentKeyIndex = -1;
+
+function getStartKeyIndex(totalKeys: number): number {
+  if (totalKeys <= 1) return 0;
+  if (currentKeyIndex < 0) currentKeyIndex = Math.floor(Math.random() * totalKeys);
+  return currentKeyIndex % totalKeys;
+}
 
 /**
  * Returns all configured OpenRouter API keys from environment variables.
@@ -118,7 +124,7 @@ export async function callOpenRouter(
     throw new Error("At least one message is required to call OpenRouter.");
   }
 
-  const inputChars = messages.reduce((total, message) => total + (typeof message.content === "string" ? message.content.length : 0), 0);
+  const inputChars = messages.reduce((total, message) => total + (typeof message?.content === "string" ? message.content.length : 0), 0);
   if (inputChars > MAX_OPENROUTER_INPUT_CHARS) {
     throw new Error("OpenRouter input exceeded the configured character budget.");
   }
@@ -143,10 +149,8 @@ export async function callOpenRouter(
     .filter((value, index, values) => values.indexOf(value) === index);
 
   let lastError: Error | null = null;
-  let platformFreeLimitReached = false;
-  let rateLimitEncountered = false;
   let quotaSnapshotChecked = false;
-  const startIndex = currentKeyIndex % keys.length;
+  const startIndex = getStartKeyIndex(keys.length);
   const deadline = Date.now() + 60_000;
   let requestAttempts = 0;
 
@@ -154,9 +158,10 @@ export async function callOpenRouter(
     if (Date.now() >= deadline) break;
     const keyIdx = (startIndex + attempt) % keys.length;
     const apiKey = keys[keyIdx];
+    let keyFreeLimitReached = false;
 
     for (const currentModel of candidateModels) {
-      if (platformFreeLimitReached && isFreeModel(currentModel)) continue;
+      if (keyFreeLimitReached && isFreeModel(currentModel)) continue;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0 || requestAttempts >= MAX_OPENROUTER_REQUEST_ATTEMPTS) break;
       try {
@@ -204,7 +209,7 @@ export async function callOpenRouter(
           });
 
           if (platformFreeLimit) {
-            platformFreeLimitReached = true;
+            keyFreeLimitReached = true;
             lastError = new Error(
               `OpenRouter free-model quota/rate limit reached (${limitSource}). Failed free requests may count toward the daily quota. Configure an explicitly approved paid fallback or wait for the quota reset.`
             );
@@ -217,7 +222,6 @@ export async function callOpenRouter(
           }
 
           if (res.status === 429) {
-            rateLimitEncountered = true;
             lastError = new Error(
               providerCode
                 ? `OpenRouter provider rate-limited model ${currentModel} (provider code ${providerCode}).`
@@ -288,10 +292,37 @@ export async function callOpenRouter(
         console.warn(`OpenRouter attempt failed: keyIndex=${keyIdx + 1}, model=${currentModel}, errorType=${lastError.name}`);
       }
     }
-    if (platformFreeLimitReached || rateLimitEncountered) break; // Extra keys do not bypass account/provider rate limits.
   }
 
   throw lastError || new Error("All configured OpenRouter API keys and models failed.");
+}
+
+function stripTrailingCommasOutsideStrings(jsonText: string): string {
+  let output = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < jsonText.length; i++) {
+    const ch = jsonText[i];
+    if (inString) {
+      output += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      output += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let next = i + 1;
+      while (next < jsonText.length && /\s/.test(jsonText[next])) next++;
+      if (jsonText[next] === "}" || jsonText[next] === "]") continue;
+    }
+    output += ch;
+  }
+  return output;
 }
 
 function tryParseCandidateJson<T>(candidate: string): { ok: true; value: T } | { ok: false } {
@@ -299,8 +330,7 @@ function tryParseCandidateJson<T>(candidate: string): { ok: true; value: T } | {
     return { ok: true, value: JSON.parse(candidate) as T };
   } catch {
     try {
-      const sanitized = candidate
-        .replace(/,\s*([}\]])/g, "$1")
+      const sanitized = stripTrailingCommasOutsideStrings(candidate)
         .replace(/[\u0000-\u001F\u007F-\u009F]/g, (c) => (c === "\n" || c === "\r" || c === "\t" ? c : ""));
       return { ok: true, value: JSON.parse(sanitized) as T };
     } catch {

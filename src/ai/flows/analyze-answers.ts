@@ -1,10 +1,6 @@
-'use server';
+import "server-only";
 
-import { cookies } from 'next/headers';
 import { callOpenRouter, parseJsonResponse } from '@/lib/openrouter';
-import { getVerifiedSessionUuid } from "@/lib/session-auth";
-import { checkDistributedRateLimit } from '@/lib/distributed-rate-limiter';
-import { assertActiveNonBlacklistedUser } from '@/lib/ai-flow-auth';
 import { escapePromptText } from '@/lib/prompt-safety';
 import dbConnect from '@/lib/mongoose';
 import MistakeEntry from '@/models/MistakeEntry';
@@ -72,18 +68,8 @@ function sanitizeStringArray(value: unknown, maxItems: number, maxLen: number): 
 }
 
 export async function analyzeAnswersFlow(input: AnalyzeAnswersInput): Promise<{ analysis: FinalAnalysisOutput }> {
-  // Authentication check to prevent unauthenticated bot AI-scraping and token draining
-  const rawSession = (await cookies()).get('user_session')?.value;
-  const sessionUuid = await getVerifiedSessionUuid(rawSession);
-  if (!sessionUuid) {
-    throw new Error('Please log in to generate an analysis.');
-  }
-
-  const rateCheck = await checkDistributedRateLimit(`analyze-answers:${sessionUuid}`, 5, 15 * 60 * 1000);
-  if (!rateCheck.success) throw new Error('Too many analysis requests. Please wait before trying again.');
-
-  await assertActiveNonBlacklistedUser(sessionUuid);
-
+  // This internal server-only flow is invoked exclusively through the authenticated
+  // runFinalAnalysisAction boundary in src/app/actions.ts.
   if (!input || typeof input !== 'object') throw new Error('Invalid analysis request.');
   const { topic, summary, classLevel, writtenAnswers, spokenAnswers } = input;
   if (typeof topic !== 'string' || !topic.trim() || topic.length > 200 ||
